@@ -3,7 +3,7 @@ const $=q=>document.querySelector(q);
 let editing=null;
 const number=$('#number'),value=$('#value'),kind=$('#kind');
 const levelNumber=s=>/^[1-9]\d*$/.test(s)&&Number.isSafeInteger(+s)?+s:0;
-const link=n=>'./?v=4&test='+n;
+const link=n=>'./?v=5&test='+n;
 try{document.documentElement.dataset.theme=localStorage.getItem('arcade1.theme')==='light'?'light':'dark'}catch{}
 $('#theme').onclick=()=>{
  const d=document.documentElement.dataset;
