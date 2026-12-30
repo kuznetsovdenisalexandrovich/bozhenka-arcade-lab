@@ -20,7 +20,8 @@ function localStorageTheme(){try{return localStorage.getItem('arcade1.theme')}ca
 $('#theme').onclick=()=>{setTheme(!day);save('theme',root.dataset.theme)};
 const messages={
  promise:'Обещание сгорело!',split:'Два платежа!',big:'Крупный чек!',
- ice:'Холодный звонок! Лава замёрзла',magnet:'Магнит притягивает монеты',shield:'Страховка от падения',rescue:'Страховка сработала!'
+ wide:'Сделки шире на 7 секунд!',double:'Двойные очки на 5 секунд!',slow:'Замедление на 6 секунд!',
+ rival:'Конкурент забрал часть плана!',ice:'Холодный звонок! Лава замёрзла',magnet:'Магнит притягивает монеты',shield:'Страховка от падения',rescue:'Страховка сработала!'
 };
 // Retain a suspended round within this tab. The public link never carries game state.
 const pendingKey='plan1.suspended';
@@ -28,12 +29,13 @@ function clearCheckpoint(){
  try{sessionStorage.removeItem(pendingKey)}catch{}
 }
 function checkpoint(){
- if(!g||!firstTap||g.dead||!['pause','level'].includes(state))return;
- try{sessionStorage.setItem(pendingKey,JSON.stringify({time:Date.now(),g}))}catch{}
+ if(!g||!firstTap||g.dead)return;
+ if(!['pause','level'].includes(state)&&!(state==='run'&&ready))return;
+ try{sessionStorage.setItem(pendingKey,JSON.stringify({time:Date.now(),g,newBest}))}catch{}
 }
 function restore(){
  try{
-  const {time,g:round}=JSON.parse(sessionStorage.getItem(pendingKey)||'{}');
+  const {time,g:round,newBest:wonRecord}=JSON.parse(sessionStorage.getItem(pendingKey)||'{}');
   if(!round||round.dead||Date.now()-time>24*3600000||!Number.isFinite(round.y)||
     !Number.isSafeInteger(round.level)||round.level<1||round.goal!==Tower.quota(round.level)||
     !round.tiles.length||round.tiles.length>64||round.loot.length>96)return false;
@@ -41,9 +43,28 @@ function restore(){
    const tile=round.tiles.find(q=>q.id===a.p.id);
    if(tile)a.p=tile;
   }
-  g=round;g.events=[];firstTap=1;ready=true;change(g.freeze?'level':'pause');
+  g=Tower.restore(round);newBest=!!wonRecord&&g.score>=record;firstTap=1;ready=true;change(g.freeze?'level':'pause');
   return true;
  }catch{g=null;clearCheckpoint();return false}
+}
+const options=[...document.querySelectorAll('#options button')];
+function selectBonus(i){
+ g.choice=i;
+ options.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+}
+options.forEach((b,i)=>b.onclick=()=>{
+ if(state!=='level')return;
+ selectBonus(i);checkpoint();fx(610,900,.09);
+});
+function offer(stage){
+ stage.choices.forEach((kind,i)=>{
+  const icon=layer(32,32),title=document.createElement('span'),desc=document.createElement('small');
+  icon.setAttribute('aria-hidden','true');
+  power(kind,16,16,icon.getContext('2d'));
+  [title.textContent,desc.textContent]=Tower.powers[kind];
+  options[i].replaceChildren(icon,title,desc);
+ });
+ selectBonus(g.choice);
 }
 function resetInput(){keys.clear();pointer=null;target=null;acc=0}
 function change(next){
@@ -60,16 +81,27 @@ function change(next){
  syncTrack();
  if(modal){
   const over=state==='over',up=state==='level';
-  $('#eyebrow').textContent=up?'ЗАКРЫТ ПЛАН '+(g.level-1):over&&newBest?'НОВЫЙ РЕКОРД!':'ПЛАН '+g.level+'  ·  23:59';
-  $('#heading').textContent=up?'ПЛАН ВЫПОЛНЕН!':over?'ПЛАН СГОРЕЛ':'ПАУЗА';
+  const stage=up?Tower.plan(g.level+1):g.stage;
+  $('#eyebrow').textContent=up?'ПЛАН '+g.level+' ВЫПОЛНЕН':over&&newBest?'НОВЫЙ РЕКОРД!':'ПЛАН '+g.level+'  ·  23:59';
+  $('#heading').textContent=up?'ПОБЕДА!':over?'ПЛАН СГОРЕЛ':'ПАУЗА';
+  if(up){
+   const compact=document.createElement('span'),large=document.createElement('span');
+   compact.id='compactWin';compact.textContent=$('#eyebrow').textContent;
+   large.textContent=$('#heading').textContent;$('#heading').replaceChildren(large,compact);
+  }
   const lines=['«Оплачу сегодня» оказалось не сегодня.','Клиент купил. У другого.','Клиент ещё думает. Лава уже решила.','«Да я уже перевожу!»','Клиент ушёл за картой. В другой город.'];
-  $('#message').textContent=up?'Руководитель повысил план на 30%.':over?g.deals?lines[(g.deals+g.level)%lines.length]:'Веди героя под следующую платформу. Он прыгает сам.':'Приземляйся на сделки, собирай монеты и не дай лаве себя догнать.';
-  const cols=up?[['Следующий план',Tower.compact(g.goal)],['Счёт',Tower.compact(g.score)]]:[['Счёт',Tower.compact(g.score)],['Сделок',g.deals],['Рекорд',Tower.compact(Math.max(record,g.score))]];
+  $('#challenge').hidden=over||(!up&&g.level===1);
+  $('#challenge').textContent=stage.name;
+  $('#message').textContent=over?(g.deals?lines[(g.deals+g.level)%lines.length]:'Веди героя под следующую платформу. Он прыгает сам.'):stage.info;
+  $('#reward').hidden=!up;
+  $('#panel').insertBefore($('#summary'),up?$('#brief'):$('#reward'));
+  if(up)offer(stage);
+  const cols=up?[['Общий счёт',Tower.compact(g.score)],['Цель плана '+(g.level+1),Tower.compact(Tower.quota(g.level+1))]]:[['Счёт',Tower.compact(g.score)],['Сделок',g.deals],['Рекорд',Tower.compact(Math.max(record,g.score))]];
   $('#summary').replaceChildren(...cols.map(([name,value])=>{
    const line=document.createElement('span'),small=document.createElement('small');
    small.textContent=name;line.append(value,small);return line;
   }));
-  $('#action').textContent=over?'Ещё раз':up?'К плану '+g.level:'Продолжить';
+  $('#action').textContent=over?'Ещё раз':up?'К плану '+(g.level+1):'Продолжить';
   $('#share').hidden=!over;$('#home').hidden=up;
   $('#status').hidden=true;$('#copy').hidden=true;
   $('#panel').parentElement.scrollTop=0;
@@ -84,8 +116,13 @@ function begin(){
  fx(330,490,.1);fx(660,880,.13,.033,'triangle',.09);
 }
 function resume(){
- if(state==='level'){g.freeze=false;prepareScene(g.level);notice=null}
- if(state==='pause'||state==='level'){ready=true;change('run')}
+ if(state==='level'){
+  const bonus=Tower.next(g);
+  count('chosen.'+bonus);
+  particles=[];pops=[];notice=null;rumble=0;progressFlash=0;
+  prepareScene(g.level);
+  ready=true;change('run');checkpoint();
+ }else if(state==='pause'){ready=true;change('run')}
 }
 function pause(){
  if(state==='run'){
@@ -145,7 +182,7 @@ document.addEventListener('keydown',e=>{
   return;
  }
  if(k==='Tab'&&!$('#modal').hidden){
-  const list=Array.from($('#panel').querySelectorAll('button:not([hidden]),input:not([hidden])'));
+  const list=Array.from($('#panel').querySelectorAll('button,input')).filter(b=>b.getClientRects().length);
   if(e.shiftKey&&document.activeElement===list[0]){e.preventDefault();list.at(-1).focus()}
   if(!e.shiftKey&&document.activeElement===list.at(-1)){e.preventDefault();list[0].focus()}
  }
@@ -177,10 +214,10 @@ function spark(x,y,color,n,strength=1){
 }
 function event(e){
  let {what:k,x,y}=e;
- const hit=['move','promise','firm','split','big','piece','hop'].includes(k);
+ const hit=['move','shrink','promise','firm','split','big','piece','hop'].includes(k);
  if(k==='death'){
-  newBest=g.score>record;
-  if(newBest){record=g.score;save('best',record)}
+  newBest=newBest||g.score>record;
+  if(g.score>record){record=g.score;save('best',record)}
   count('lossLevel.'+g.level);count('gamesOver');
   rumble=reduced?0:6;deathAt=t;state='dying';
   $('#pause').disabled=true;
@@ -188,14 +225,16 @@ function event(e){
   fx(350,55,.52,.06,'sawtooth');fx(170,38,.44,.066,'triangle',.07);
   return;
  }
+ if(k==='goal'){
+  const todo={move:'Поймай синие договоры!',coins:'Собери ещё монеты!',combo:'Нужна серия без повторов!'};
+  notice={s:todo[g.stage.kind],until:t+2.25,color:gold};
+  return;
+ }
  if(k==='level'){
-  count('cleared.'+(g.level-1));spark(x,y,'#ffe139',42,1.6);
+  count('cleared.'+g.level);spark(x,y,'#ffe139',42,1.6);
   fx(520,540,.15);fx(660,680,.12,.033,'square',.1);fx(820,1040,.3,.03,'square',.21);
-  if(g.freeze)change('level');
-  else{
-   prepareScene(g.level);
-   notice={s:'ПЛАН '+g.level+'   ЦЕЛЬ +30%',until:t+1.75,color:gold};
-  }
+  if(g.score>record){record=g.score;save('best',record);newBest=true}
+  change('level');
   return;
  }
  if(hit){
@@ -205,15 +244,25 @@ function event(e){
   if(k==='big')rumble=reduced?0:3;
  }else if(k==='coin'){
   fx(940,1220,.075,.026);fx(1530,1540,.07,.017,'square',.06);spark(x,y,'#ffdf55',8,.55);
+ }else if(k==='rival'){
+  spark(x,y,'#ff4964',20);fx(400,95,.24,.036,'sawtooth');count('rivalHit');rumble=reduced?0:3;
  }else{
   spark(x,y,'#8effe3',22);fx(470,1530,.28,.036);count('bonus.'+k);
  }
  if(e.value){
   progressFlash=.15;
-  pops.push({x:clamp(x+(x<W/2?63:-63),40,W-40),y:y+(hit?12:6),text:'+'+Tower.compact(e.value),life:.56,gold:!hit});
+  const px=clamp(x+(x<W/2?63:-63),43,W-43),py=y+(hit?12:6);
+  let value=e.value;
+  for(let i=pops.length-1;i>=0;i--){
+   const other=pops[i];
+   if(Math.abs(other.y-py)>32||Math.abs(other.x-px)>84)continue;
+   if(other.value>0&&value>0)value+=other.value;
+   pops.splice(i,1);
+  }
+  pops.push({x:px,y:py,value,text:(value>0?'+':'-')+Tower.compact(Math.abs(value)),life:.56,gold:!hit});
  }
  if(messages[k]&&(!hit||!notice||notice.until<t)){
-  notice={s:messages[k],until:t+(hit ? .83:1.55),color:hit?'#ffdb68':'#90fff5'};
+  notice={s:messages[k],until:t+(hit ? .83:1.55),color:k==='rival'?'#ff958d':hit?'#ffdb68':'#90fff5'};
  }
 }
 function step(dt){
@@ -224,6 +273,7 @@ function step(dt){
    acc-=1/120;Tower.tick(g,1/120,target,axis);
    for(const e of g.events)event(e);
    g.events.length=0;
+   if(state==='level')checkpoint();
   }
  }
  if(state==='dying'&&t-deathAt>.68)change('over');

@@ -36,7 +36,7 @@ canvas{border-radius:14px;width:100%;height:100%;touch-action:none;background:#1
 #rotate{display:none}
 @media (max-height:490px) and (orientation:landscape){main{display:none}#rotate{display:block;text-align:center}}
 </style>
-<link href="screen.css" rel="stylesheet">
+<link href="screen.css?v=2" rel="stylesheet">
 <main>
 <header><img src="../pad.png" alt=""><strong>Боженька Аркада</strong>
 <button id="music" aria-label="Выключить музыку"><svg viewBox="0 0 24 24" aria-hidden="true"><g><path d="M7 5 21 2v14h-3V8l-8 2v9H7Z"/><ellipse cx="6" cy="19" rx="4" ry="3"/><ellipse cx="17" cy="16" rx="4" ry="3"/></g><path class="slash" d="M2 2l20 20" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
@@ -48,9 +48,23 @@ canvas{border-radius:14px;width:100%;height:100%;touch-action:none;background:#1
 <div id="modal" hidden>
  <div id="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
  <div id="eyebrow"></div>
- <h1 id="heading"></h1>
- <p id="message"></p>
+ <div id="winner">
+  <svg class="cup" viewBox="0 0 17 16" aria-hidden="true" shape-rendering="crispEdges">
+   <path fill="#ff892c" d="M1 1h15v5h-1v1h-1v1h-3v1h-1v1H9v2h2v1h2v3H4v-3h2v-1h2v-2H7V9H6V8H3V7H2V6H1z"/>
+   <path fill="#2b1957" d="M2 3h3v3H3V5H2zm10 0h3v2h-1v1h-2z"/>
+   <path fill="#ffe046" d="M4 0h9v6h-1v2h-2v1H9v3h2v1H6v-1h2V9H7V8H5V6H4zM1 1h3v1H1zm12 0h3v1h-3zM4 13h9v1H4z"/>
+   <path fill="#fffee6" d="M4 0h9v1H4zm1 2h1v4H5zm3 0h1v1h1v2H9v1H8V5H7V3h1zm-2 12h5v1H6z"/>
+  </svg>
+  <h1 id="heading"></h1>
+ </div>
  <div id="summary"></div>
+ <div id="brief"><div id="challenge" hidden></div><p id="message"></p></div>
+ <div id="reward" hidden>
+  <div id="pick">Выбери бонус на старт</div>
+  <div id="options" role="group" aria-labelledby="pick">
+   <button type="button"></button><button type="button"></button>
+  </div>
+ </div>
  <button id="action" class="primary">Продолжить</button>
  <button id="share">Поделиться</button>
  <button id="home">В меню</button>
@@ -62,9 +76,9 @@ canvas{border-radius:14px;width:100%;height:100%;touch-action:none;background:#1
 </section>
 </main>
 <div id="rotate">Поверни телефон вертикально</div>
-<script src="physics.js"></script>
-<script src="game.js"></script>
-<script src="sound.js"></script>
-<script src="paint.js"></script>
-<script src="start.js"></script>
+<script src="physics.js?v=2"></script>
+<script src="game.js?v=2"></script>
+<script src="sound.js?v=2"></script>
+<script src="paint.js?v=2"></script>
+<script src="start.js?v=2"></script>
 </html>

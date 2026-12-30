@@ -8,7 +8,7 @@ function measure(){
  if(g){
   // Address bar and safe-area changes may resize the board in mid-air.
   g.h=H;
-  if(g.y-g.cam>H-135)g.cam=g.y-H+135;
+  if(g.y-g.cam>H-160)g.cam=g.y-H+160;
  }
  prepareScene(g?.level||1);
  paint();

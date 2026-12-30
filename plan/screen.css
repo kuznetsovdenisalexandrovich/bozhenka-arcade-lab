@@ -33,3 +33,46 @@ body[data-state=over] h1{color:#ff9454;text-shadow:0 3px #aa215c}
 
 @media(pointer:fine){canvas{cursor:crosshair}body[data-state=menu] canvas{cursor:default}}
 @media(max-height:500px) and (orientation:portrait){#panel{gap:12px;padding:12px}#panel h1{font-size:25px}#modal{padding-block:10px}}
+#winner{display:flex;align-items:center;justify-content:center;gap:14px}
+.cup{display:none;width:clamp(34px,10cqw,46px);height:auto;filter:drop-shadow(0 3px #8e3f54)}
+#heading,#message{margin:0}
+#brief,#reward{display:grid;gap:12px;width:100%;justify-items:center}
+#challenge{color:#8dfcff;font-size:clamp(20px,6cqw,28px)}
+#pick{color:#ffe87b;font-size:clamp(17px,5.1cqw,22px)}
+#options{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#options button{border:2px solid #7366b9;background:#241e51;color:#f5f3ff;box-shadow:none;padding:9px 3px;gap:10px;font-size:clamp(17px,5.1cqw,22px);line-height:1.04}
+#options button[aria-pressed=true]{border-color:#6bfaff;background:#143a65;color:#8effff;box-shadow:0 0 12px #05fffc3b,inset 0 0 12px #03f2f827}
+#options button:focus-visible{outline-color:#ffda50}
+#options canvas{position:static;width:27px;height:27px;border-radius:0;background:transparent;touch-action:manipulation}
+#options small{font:500 clamp(12px,3.55cqw,15px)/1.1 -apple-system,system-ui,sans-serif;color:#f1eeff}
+body[data-state=level] .cup{display:block}
+body[data-state=level] #heading{font-size:clamp(36px,11cqw,52px);color:#fff7ac;text-shadow:0 3px #f57730,0 6px #90207e}
+body[data-state=level] #eyebrow{color:#72ffdb}
+body[data-state=level] #summary span:last-child{color:#76ffff}
+@container(max-height:570px){
+ body[data-state=level] #panel{gap:13px;padding:12px}
+ body[data-state=level] #summary{padding:7px 0}
+ #options canvas{width:21px;height:21px}
+ #options button{padding-block:7px}
+ #brief,#reward{gap:10px}
+ body[data-state=level] #action{margin-bottom:3px}
+}
+@media(prefers-reduced-motion:no-preference){
+ body[data-state=level] #winner{animation:win .45s ease-out}
+ body[data-state=level] .cup{animation:shine .62s ease-out}
+ @keyframes win{0%{transform:scale(.62);opacity:.2}65%{transform:scale(1.07)}100%{transform:scale(1)}}
+ @keyframes shine{0%,55%{filter:drop-shadow(0 0 14px #ffe74c) brightness(1.65)}}
+}
+#compactWin{display:none}
+@container(max-height:473px){
+ body[data-state=level] #eyebrow,body[data-state=level] #heading span:first-child{display:none}
+ body[data-state=level] #heading{font-size:clamp(18px,6.1cqw,26px);text-shadow:0 2px #a34064}
+ #compactWin{display:inline}
+ body[data-state=level] #panel{gap:11px;padding:12px}
+ body[data-state=level] #modal{padding-block:10px}
+ body[data-state=level] #winner .cup{width:26px}
+ body[data-state=level] #winner{gap:11px}
+ #options button{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;padding-block:9px}
+ #options canvas{width:19px;height:19px}
+ #options small{width:100%}
+}
