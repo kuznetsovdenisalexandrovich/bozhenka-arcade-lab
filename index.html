@@ -14,13 +14,20 @@
 [data-theme=light]{--bg:#f4f3ff;--soft:#e1e6ff;--ink:#18124b;--edge:#988de1;--icon:#164fa0;color-scheme:light}
 body{margin:0;display:grid;place-items:center;height:100vh;height:100dvh;background:radial-gradient(ellipse at 50% 80%,var(--soft),var(--bg) 70%);color:var(--ink);font:20px Tiny,monospace;user-select:none;-webkit-user-select:none;overscroll-behavior:none;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
 main{width:min(100%,520px,66vh);width:min(100%,520px,66dvh);height:100%;display:flex;flex-direction:column;gap:12px;min-height:0}
-header{display:flex;align-items:center;gap:14px;padding:0 2px}
-strong{font-weight:400;line-height:.96;font-size:clamp(18px,5.4vw,25px);flex:1}
+header{display:flex;align-items:center;gap:14px;padding:0 2px;container-type:inline-size}
+strong{font-weight:400;line-height:.96;font-size:clamp(18px,4.8vw,25px);flex:1}
 img,canvas{image-rendering:pixelated;display:block}
 header img{width:42px;filter:drop-shadow(0 0 7px #d949d982)}
 button{cursor:pointer;touch-action:manipulation;font:inherit;color:var(--ink);border:2px solid var(--edge);background:var(--soft);border-radius:9px;display:grid;place-items:center;width:44px;height:44px;padding:0;box-shadow:0 3px #09042866}
 button:active{transform:translateY(2px)}
-button:focus-visible{outline:2px solid var(--icon);outline-offset:3px}
+button:focus-visible{outline:2px solid var(--icon);outline-offset:-5px}
+#music.off g{opacity:.55}
+#music:not(.off) path.slash{display:none}
+button.off{--icon:var(--ink)}
+
+@container(max-width:395px){header strong{font-size:18px;line-height:1.04}header img{width:32px}}
+@container(max-width:325px){header img{width:28px}header strong{font-size:17px}}
+@container(max-width:290px){header img{display:none}}
 svg{width:22px;height:22px;fill:var(--icon)}
 [hidden],.off #on,#mute:not(.off) #off,[data-theme=dark] #moon,[data-theme=light] #sun,.playing #theme,body:not(.playing) #pause{display:none}
 section{position:relative;flex:1;min-height:0;border-radius:17px;padding:3px;background:linear-gradient(120deg,#38faff,#4d56ff 34%,#b254ff 55%,#ff48b7 80%,#ffc760);box-shadow:0 7px 0 #09042844,0 0 30px #633aff30}
@@ -30,17 +37,20 @@ footer{position:absolute;bottom:3.8%;width:100%;left:0;display:grid;justify-item
 #action:before{content:"";width:15px;height:20px;background:#101046;clip-path:polygon(0 0,33% 0,33% 17%,66% 17%,66% 33%,100% 33%,100% 67%,66% 67%,66% 83%,33% 83%,33% 100%,0 100%)}
 #hint{font:500 clamp(13px,3.55vw,16px)/1.2 -apple-system,system-ui,sans-serif;color:white;text-shadow:0 1px 3px #080320}
 #rotate{display:none}
-@media(max-width:360px){header img{width:32px}strong{font-size:16px}}@media (max-height:490px) and (orientation:landscape){main{display:none}#rotate{display:block;text-align:center}}
-@media(max-height:560px){footer{gap:12px;bottom:3%}#action{height:42px}main{gap:10px}}
+@media (max-height:490px) and (orientation:landscape){main{display:none}#rotate{display:block;text-align:center}}
+@media(max-height:560px){footer{gap:14px;bottom:3%}#action{height:42px}main{gap:10px}}
 </style>
 <main>
 <header><img src="pad.png" alt=""><strong>Боженька Аркада</strong>
-<button id="mute" aria-label="Выключить звук"><svg viewBox="0 0 24 24"><path d="M2 9h5l6-5v16l-6-5H2z"/><path id="on" stroke="currentColor" fill="none" stroke-width="2" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path id="off" stroke="currentColor" stroke-width="2" d="m16 9 6 6m-6 0 6-6"/></svg></button>
+<button id="music" aria-label="Выключить музыку"><svg viewBox="0 0 24 24" aria-hidden="true"><g><path d="M7 5 21 2v14h-3V8l-8 2v9H7Z"/><ellipse cx="6" cy="19" rx="4" ry="3"/><ellipse cx="17" cy="16" rx="4" ry="3"/></g><path class="slash" d="M2 2l20 20" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+<button id="mute" aria-label="Выключить эффекты"><svg viewBox="0 0 24 24"><path d="M2 9h5l6-5v16l-6-5H2z"/><path id="on" stroke="currentColor" fill="none" stroke-width="2" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path id="off" stroke="currentColor" stroke-width="2" d="m16 9 6 6m-6 0 6-6"/></svg></button>
 <button id="theme" aria-label="Сменить тему"><svg viewBox="0 0 24 24"><path id="moon" d="M13 2a10 10 0 1 0 9 13A9 9 0 0 1 13 2"/><g id="sun"><circle cx="12" cy="12" r="5"/><path stroke="currentColor" stroke-width="2" d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></g></svg></button>
 <button id="pause" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></button></header>
 <section><canvas aria-label="Вторжение возражений. Двигайся пальцем или стрелками, стрельба автоматическая."></canvas>
 <footer><button id="action" disabled>Играть</button><div id="hint">Веди пальцем · Стрельба автоматическая</div></footer></section>
 </main>
 <div id="rotate">Поверни телефон вертикально</div>
-<script src="game.js"></script>
-<script src="start.js"></script></html>
+<script src="game.js?v=2"></script>
+<script src="sound.js?v=2"></script>
+<script src="render.js?v=2"></script>
+<script src="start.js?v=2"></script></html>
