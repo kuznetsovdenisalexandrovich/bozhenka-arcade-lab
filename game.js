@@ -150,13 +150,13 @@ const py=()=>H*.82;
 const intro=1.65;
 const waves=[
  null,
- {rows:[[2,0,1],[0,1,2],[1,2,0]],speed:.047,spacing:3.55,fire:2.55,
+ {rows:[[2,0,1],[0,1,2],[1,2,0]],speed:.047,spacing:2.86,
   line:'Сбивай тарелки, лови монеты'},
- {rows:[[3,2,4],[1,0,3],[2,4,0],[3,1,2]],speed:.057,spacing:3.12,fire:1.75,
+ {rows:[[3,2,4],[1,0,3],[2,4,0],[3,1,2]],speed:.057,spacing:2.45,
   line:'«Не сейчас» рванёт вниз'},
- {rows:[[6,0,7],[2,3,1],[7,4,6],[1,2,0],[3,6,2]],speed:.067,spacing:2.78,fire:1.4,
+ {rows:[[6,0,7],[2,3,1],[7,4,6],[1,2,0],[3,6,2]],speed:.067,spacing:2.11,
   line:'«Там дешевле» раздваивается'},
- {rows:[],fire:1.25,line:'12 месяцев до сделки'}
+ {rows:[],line:'12 месяцев до сделки'}
 ];
 function resizeMatch(old){
  if(!shots)return;
@@ -166,17 +166,18 @@ function resizeMatch(old){
  }
 }
 function reset(){
- score=streak=destroyed=0;changeLevel(practice?trial:1)
+ score=streak=0;lives=3;changeLevel(practice?trial:1)
 }
 function nextWave(){
- wave++;elapsed=0;banner=intro;attack=(wave===4?1.15:2.2)*(1-.24*difficulty());
+ wave++;elapsed=0;banner=intro;attack=(wave===4?.94:1.23)*(1-.34*difficulty());
+ strike=null;beamDelay=wave===4?2.45:3.15;salvo=0;
  pattern=0;left=waves[wave].rows.length;bolts=[];shots=[];words=[];
  if(wave===4){
-  lives=Math.min(3,lives+1);
+  if(lives<3)lives++;
   enemies.push({id:5,x:180,y:Math.max(180,H*.28),hp:hpMax(),r:57,flash:0,age:0});
   fx(190,55,.8,.053,'sawtooth')
  }else{
-  addRow(226);addRow();spawn=waves[wave].spacing*(1-.25*difficulty());
+  addRow(226);addRow();spawn=waves[wave].spacing*(1-.36*difficulty());
   fx(350,740,.2);fx(450,900,.2,.04,'square',.12)
  }
 }
@@ -246,7 +247,7 @@ function boom(x,y,col,size=1){
 }
 function finale(win,x,y){
  finish={win,x,y,ttl:win?1.32:.73,stage:0};
- bolts=[];shots=[];words=[];drops=[];enemies=[];
+ strike=null;bolts=[];shots=[];words=[];drops=[];enemies=[];
  saveRecord();
  if(win)prize=testPrize(level,practice);
  finalLine=win?['Кофе выпит. Беру!','Оформляем до десерта!','Ладно, задержусь.','Это серьёзно. Беру!','Приснилось, что надо брать.','Слышно? Я оплатил!','Внесите меня в базу.','Праздники отменяются. Беру!'][stage()]:pick(['Клиент ушёл думать. Навсегда.','Клиент купил. У другого.','КП прочитано. Ответа нет.','Вас добавили в архив.']);
@@ -254,7 +255,11 @@ function finale(win,x,y){
 }
 function hurt(){
  if(guard>0||finish)return;
- guard=2.1;damage=.4;streak=0;lives--;
+ if(shield){
+  shield=false;guard=.82;boom(px,py(),cyan,1.25);fx(830,230,.18,.04);
+  say('ЩИТ РАЗБИТ',px,py()-42,cyan);return
+ }
+ guard=1.48;damage=.4;streak=0;lives--;
  boom(px,py(),pink,1.8);
  fx(185,32,.34,.075,'sawtooth');
  if(!lives)finale(false,px,py());
@@ -263,8 +268,9 @@ function bolt(x,y,vx,vy,kind){
  bolts.push({x,y,vx,vy,kind})
 }
 function shoot(e){
- const speed=H*(.225+.036*wave)*(1+.29*difficulty());
- const dx=clamp((px-e.x)*.46,-113,113);
+ const speed=H*(.268+.038*wave)*(1+.46*difficulty());
+ const travel=Math.max(.4,(py()-e.y-16)/speed);
+ const dx=clamp((px-e.x)*(e.id===5?.54:(.82+.14*difficulty())/travel),-255,255);
  if(e.id===5){
   bossVolley(e,dx,speed)
  }else if(e.id===2){
@@ -292,6 +298,7 @@ function hit(e,s){
  }
  e.hp--;burst(s.x,e.y+8,types[e.id][1],4);
  if(e.hp>0){
+  if(e.id===5&&(e.hp===Math.floor(hpMax()*2/3)||e.hp===Math.floor(hpMax()/3)))drop(e,true);
   if(e.id===5&&e.hp%3===0){
    say('+100',e.x,e.y+62);score+=100;fx(250,110,.14);
    boom(s.x,e.y+24,pink,.84)
@@ -304,7 +311,7 @@ function hit(e,s){
  boom(e.x,e.y,types[e.id][1],e.id===5?2.3:1);
  say(pick(['БЕРУ!','ОПЛАЧЕНО','ДОГОВОРИЛИСЬ','КУПЛЕНО!']),e.home||e.x,e.y-16);
  fx(490,90,.16,.048,'sawtooth');
- if(destroyed%4===0&&e.id!==5)drops.push({x:e.x,y:e.y,heal:lives<3&&destroyed%8===0});
+ if(destroyed%4===0&&e.id!==5)drop(e);
  if(e.id===5)finale(true,e.x,e.y)
 }
 function moveEnemy(e,dt){
@@ -315,7 +322,7 @@ function moveEnemy(e,dt){
   e.y=Math.max(180,H*.28)+sin(elapsed*(1.55+stage()*.13))*16;
   return
  }
- const speed=Math.max(30,H*waves[wave].speed)*(1+.36*difficulty());
+ const speed=Math.max(30,H*waves[wave].speed)*descent();
  e.base+=dt*speed;
  e.y=e.base;
  e.x=e.home+sin(elapsed*(1+wave*.18))*9;
@@ -391,34 +398,42 @@ function update(dt){
   return
  }
  if(banner>0){banner-=dt;return}
- elapsed+=dt;guard-=dt;boost-=dt;cool-=dt;attack-=dt;spawn-=dt;
+ const enemyDt=slow>0?dt*.52:dt;
+ elapsed+=enemyDt;lifeFlash-=dt;guard-=dt;boost-=dt;slow-=dt;rapid-=dt;cool-=dt;
+ attack-=enemyDt;spawn-=enemyDt;
+ hazards(enemyDt);if(finish)return;
  if(cool<=0){
-  for(const vx of boost>0?[-94,0,94]:[0])shots.push({x:px,y:py()-18,vx});
-  cool=boost>0?.117:.158;fx(920,440,.056,.014,'triangle')
+  for(const vx of boost>0?[-94,0,94]:[0])shots.push({x:px,y:py()-18,vx,hot:rapid>0});
+  cool=rapid>0?.083:boost>0?.128:.158;fx(rapid>0?1320:920,440,.056,.014,'triangle')
  }
  if(left&&(spawn<=0||!enemies.length)&&enemies.every(e=>e.base>=217)){
-  addRow();spawn=waves[wave].spacing*(1-.25*difficulty())
+  addRow();spawn=waves[wave].spacing*(1-.36*difficulty())
  }
  for(const e of enemies){
-  moveEnemy(e,dt);
+  moveEnemy(e,enemyDt);
   if(finish)return
  }
  if(attack<=0){
   const options=enemies.filter(e=>!e.ghost&&e.hp>0&&e.y<py()-115);
-  if(options.length)shoot(pick(options));
-  attack=(waves[wave].fire-(wave===4&&enemies[0].hp<=hpMax()/3?.23:0))*(1-.34*difficulty())
+  if(options.length){
+   const lead=pick(options);shoot(lead);
+   const other=options.filter(e=>Math.abs(e.x-lead.x)>72);
+   const tandem=level+wave>=4&&++salvo%(level>=5?2:3)===0;
+   if(other.length&&tandem)shoot(pick(other))
+  }
+  attack=fireInterval()*(wave===4&&enemies[0].hp<=hpMax()/3?.79:1)
  }
  for(const s of shots){
-  s.y-=dt*H*.98;s.x+=s.vx*dt;
+  s.y-=dt*H*(s.hot?1.18:.98);s.x+=s.vx*dt;
   const e=enemies.find(e=>intersects(e,s));
   if(e){hit(e,s);s.y=-30;if(finish)return}
  }
  shots=shots.filter(s=>s.y>0);
  enemies=enemies.filter(e=>e.hp>0);
  for(const b of bolts){
-  if(b.sway)b.x+=b.sway*dt*61*cos((b.y/H)*14);
-  if(b.accel)b.vy+=H*dt*.16;
-  b.x+=b.vx*dt;b.y+=b.vy*dt;
+  if(b.sway)b.x+=b.sway*enemyDt*61*cos((b.y/H)*14);
+  if(b.accel)b.vy+=H*enemyDt*.16;
+  b.x+=b.vx*enemyDt;b.y+=b.vy*enemyDt;
   const r=b.kind==='heavy'?18:15;
   if(Math.abs(b.x-px)<r&&Math.abs(b.y-py())<r){b.y=H+30;hurt();if(finish)return}
  }
@@ -426,11 +441,9 @@ function update(dt){
  for(const d of drops){
   d.y+=dt*H*.31;
   if(Math.abs(d.x-px)<28&&Math.abs(d.y-py())<22){
-   if(d.heal&&lives<3){lives++;say('+1 ЖИЗНЬ',px,py()-38)}
-   else {boost=5;say('ТРОЙНОЙ ЗАЛП',px,py()-38,cyan)}
-   d.y=H+40;score+=50;fx(510,1330,.19)
+   collect(d);d.y=H+40
   }
  }
  drops=drops.filter(d=>d.y<H+20);
- if(!left&&!enemies.length){transition=.54;bolts=[];shots=[]}
+ if(!left&&!enemies.length){transition=.54;bolts=[];shots=[];strike=null}
 }

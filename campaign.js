@@ -3,16 +3,16 @@ const trial=Number(new URLSearchParams(location.search).get('test'));
 const practice=Number.isSafeInteger(trial)&&trial>0;
 let level=practice?trial:1,land,prize='',rating=Number(read('level'))||0;
 const rank=()=>level-1;
-const difficulty=()=>rank()/(rank()+9);
+const difficulty=()=>rank()/(rank()+3.5);
 const stage=()=>worldIndex(level);
 const zone=()=>worldFor(level);
-const hpMax=()=>36+2*rank();
-const bossSpeed=()=>1.16+.42*difficulty();
+const hpMax=()=>Math.round((36+2*rank())*1.30);
+const bossSpeed=()=>1.29+.79*difficulty();
 function changeLevel(n){
  level=n;prize='';land=landscape(n,Math.round(H/2));
  wave=0;enemies=[];drops=[];bits=[];words=[];rings=[];finish=null;
  shake=damage=transition=cool=guard=boost=0;px=target=180;
- lives=3;nextWave()
+ lives=Math.max(3,lives);shield=false;destroyed=lifeFlash=slow=rapid=lootCount=0;nextWave()
 }
 function incomingRow(row,i){
  if(level===1)return row;
@@ -35,10 +35,26 @@ function bossVolley(e,dx,speed){
   [[-142,-66,0,66,142],[-103,-32,32,103]]
  ][stage()];
  const fan=fans[beat%fans.length].slice();
- if(angry&&fan.length<4)fan.push(-159,159);
+ // Keep later bosses dangerous even when a gentler pattern returns.
+ if(angry&&fan.length<4)fan.push(-161,161);
+ if(level>=3&&fan.length<4)fan.push(beat%2?-139:139);
+ if(level>=6&&fan.length<5)fan.push(beat%2?184:-184);
+ // On subsequent circuits, the early boss patterns also get a crossfire.
+ if(level>8||stage()===4){
+  const side=e.x<180?1:-1;
+  for(const extra of [72,-72,132,-132,204,-204]){
+   if(fan.length>=5)break;
+   if(fan.every(v=>Math.abs(v-extra*side)>32))fan.push(extra*side)
+  }
+ }
+ const scale=1+.44*difficulty();
+ const aimed=level>=2&&beat%3===1;
+ if(aimed&&!fan.includes(0))fan.push(0);
  const kind=['plasma','heavy','paper','plasma','heavy','plasma','paper','plasma'][stage()];
  for(const d of fan){
-  const b={x:e.x,y:e.y+32,vx:dx+d,vy:speed*(angry?1.06:1)*(kind==='heavy'?.91:1),kind};
+  const vy=speed*(angry?1.09:1)*(kind==='heavy'?.94:1);
+  const vx=aimed&&d===0?clamp((px-e.x)*vy/(py()-e.y-32),-368,368):dx+d*scale;
+  const b={x:e.x,y:e.y+32,vx,vy,kind};
   if(stage()===3||stage()===7)b.sway=d<0?-1:1;
   if(stage()===5&&beat%2===0)b.accel=true;
   bolts.push(b)
@@ -99,4 +115,57 @@ function environment(){
  }
  // Keep the hero and approaching shots readable against the horizon.
  box(0,44,W,H-44,stage()<2?'#28155028':'#10063112')
+}
+
+// A locked lane is visible for the full charge time. The beam never tracks a dodge.
+let strike,beamDelay,salvo,shield,slow,rapid,lootCount,lifeFlash;
+const fireInterval=()=>[0,1.52,1.16,.94,.98][wave]*(1-.49*difficulty());
+const descent=()=>1.22+.85*difficulty();
+function hazards(dt){
+ if(strike){
+  strike.ttl-=dt;
+  if(strike.ttl<=0&&!strike.fired){
+   strike.fired=true;fx(350,49,.24,.048,'sawtooth');
+   shake=Math.max(shake,2);
+  }
+  if(strike.ttl<=0&&strike.ttl>-.2&&Math.abs(px-strike.x)<23)hurt();
+  if(strike&&strike.ttl<=-.25)strike=null;
+  return
+ }
+ if(wave!==4&&level+wave<5)return;
+ beamDelay-=dt;
+ if(beamDelay<=0){
+  strike={x:px,ttl:1.04-.37*difficulty(),fired:false};
+  beamDelay=(wave===4?3.5:4.7)*(1-.52*difficulty());
+  fx(280,860,.33,.041,'triangle')
+ }
+}
+const pickups={
+ triple:['ТРОЙНОЙ ЗАЛП','#ffe064'],shield:['ЩИТ','#44f5ff'],
+ rapid:['СКОРОСТРЕЛ','#ff7e42'],slow:['ЗАМЕДЛЕНИЕ','#d9a1ff'],heal:['+1 ЖИЗНЬ','#ff71a7']
+};
+const cycle=['triple','heal','shield','slow','rapid','triple','shield','slow','rapid'];
+function drop(e,boss=false){
+ let kind;
+ if(boss){
+  kind=e.hp>hpMax()/2?'rapid':lives===1?'heal':'slow'
+ }else{
+  kind=cycle[lootCount++%cycle.length];
+  if(lives<3&&lootCount%4===0)kind='heal'
+ }
+ if(kind==='shield'&&shield)kind='triple';
+ drops.push({x:clamp(e.x,17,343),y:e.y,kind})
+}
+function collect(d){
+ let kind=d.kind;
+ if(kind==='shield'&&shield)kind='triple';
+ switch(kind){
+  case 'heal':lives++;lifeFlash=1.1;fx(890,1580,.19,.04,'triangle',.1);break;
+  case 'shield':shield=true;break;
+  case 'rapid':rapid=3.8;break;
+  case 'slow':slow=3.6;break;
+  case 'triple':boost=4.2;break
+ }
+ say(pickups[kind][0],px,py()-48,pickups[kind][1]);
+ score+=50;fx(510,1330,.19)
 }
