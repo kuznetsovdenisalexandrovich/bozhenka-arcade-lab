@@ -1,0 +1,240 @@
+'use strict';
+const $=q=>document.querySelector(q), field=$('canvas'), c=field.getContext('2d',{alpha:false});
+const W=360, clamp=Tower.limit, root=document.documentElement;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let H=630,state='menu',g=null,ac,day=false,silent=false,record=0,newBest=false;
+let t=0,last=0,acc=0,deathAt=0,view,images={},target=null,pointer=null,keys=new Set();
+let particles=[],pops=[],notice=null,rumble=0,progressFlash=0,ready=true,firstTap=0;
+function read(k){try{return localStorage.getItem('plan1.'+k)}catch{}}
+function save(k,v){try{localStorage.setItem('plan1.'+k,String(v))}catch{}}
+function count(k,by=1){save(k,(Number(read(k))||0)+by)}
+function setTheme(on){
+ day=on;root.dataset.theme=day?'light':'dark';
+ $('meta[name=theme-color]').content=day?'#f4f3ff':'#0e0b35';
+ $('#theme').setAttribute('aria-label',day?'Тёмная тема':'Светлая тема');
+}
+record=Number(read('best'))||0;
+silent=read('silent')==='true';
+setTheme((read('theme')||localStorageTheme())==='light');
+function localStorageTheme(){try{return localStorage.getItem('arcade1.theme')}catch{}}
+$('#theme').onclick=()=>{setTheme(!day);save('theme',root.dataset.theme)};
+const messages={
+ promise:'Обещание сгорело!',split:'Два платежа!',big:'Крупный чек!',
+ ice:'Холодный звонок! Лава замёрзла',magnet:'Магнит притягивает монеты',shield:'Страховка от падения',rescue:'Страховка сработала!'
+};
+// Retain a suspended round within this tab. The public link never carries game state.
+const pendingKey='plan1.suspended';
+function clearCheckpoint(){
+ try{sessionStorage.removeItem(pendingKey)}catch{}
+}
+function checkpoint(){
+ if(!g||!firstTap||g.dead||!['pause','level'].includes(state))return;
+ try{sessionStorage.setItem(pendingKey,JSON.stringify({time:Date.now(),g}))}catch{}
+}
+function restore(){
+ try{
+  const {time,g:round}=JSON.parse(sessionStorage.getItem(pendingKey)||'{}');
+  if(!round||round.dead||Date.now()-time>24*3600000||!Number.isFinite(round.y)||
+    !Number.isSafeInteger(round.level)||round.level<1||round.goal!==Tower.quota(round.level)||
+    !round.tiles.length||round.tiles.length>64||round.loot.length>96)return false;
+  for(const a of round.loot){
+   const tile=round.tiles.find(q=>q.id===a.p.id);
+   if(tile)a.p=tile;
+  }
+  g=round;g.events=[];firstTap=1;ready=true;change(g.freeze?'level':'pause');
+  return true;
+ }catch{g=null;clearCheckpoint();return false}
+}
+function resetInput(){keys.clear();pointer=null;target=null;acc=0}
+function change(next){
+ state=next;document.body.dataset.state=state;
+ if(next==='menu'||next==='over')clearCheckpoint();
+ document.body.classList.toggle('playing',state==='run'||state==='dying');
+ $('footer').hidden=state!=='menu';
+ const modal=['pause','level','over'].includes(state);
+ $('#modal').hidden=!modal;
+ $('header').inert=modal;
+ $('#pause').disabled=state==='dying';
+ resetInput();
+ if(next==='run')wake();
+ syncTrack();
+ if(modal){
+  const over=state==='over',up=state==='level';
+  $('#eyebrow').textContent=up?'ЗАКРЫТ ПЛАН '+(g.level-1):over&&newBest?'НОВЫЙ РЕКОРД!':'ПЛАН '+g.level+'  ·  23:59';
+  $('#heading').textContent=up?'ПЛАН ВЫПОЛНЕН!':over?'ПЛАН СГОРЕЛ':'ПАУЗА';
+  const lines=['«Оплачу сегодня» оказалось не сегодня.','Клиент купил. У другого.','Клиент ещё думает. Лава уже решила.','«Да я уже перевожу!»','Клиент ушёл за картой. В другой город.'];
+  $('#message').textContent=up?'Руководитель повысил план на 30%.':over?g.deals?lines[(g.deals+g.level)%lines.length]:'Веди героя под следующую платформу. Он прыгает сам.':'Приземляйся на сделки, собирай монеты и не дай лаве себя догнать.';
+  const cols=up?[['Следующий план',Tower.compact(g.goal)],['Счёт',Tower.compact(g.score)]]:[['Счёт',Tower.compact(g.score)],['Сделок',g.deals],['Рекорд',Tower.compact(Math.max(record,g.score))]];
+  $('#summary').replaceChildren(...cols.map(([name,value])=>{
+   const line=document.createElement('span'),small=document.createElement('small');
+   small.textContent=name;line.append(value,small);return line;
+  }));
+  $('#action').textContent=over?'Ещё раз':up?'К плану '+g.level:'Продолжить';
+  $('#share').hidden=!over;$('#home').hidden=up;
+  $('#status').hidden=true;$('#copy').hidden=true;
+  $('#panel').parentElement.scrollTop=0;
+  if(matchMedia('(pointer:fine)').matches)$('#action').focus({preventScroll:true});
+ }
+}
+function begin(){
+ g=Tower.create(H,Date.now());ready=true;newBest=false;firstTap=0;
+ particles=[];pops=[];notice=null;rumble=0;progressFlash=0;
+ prepareScene(1);
+ change('run');count('plays');
+ fx(330,490,.1);fx(660,880,.13,.033,'triangle',.09);
+}
+function resume(){
+ if(state==='level'){g.freeze=false;prepareScene(g.level);notice=null}
+ if(state==='pause'||state==='level'){ready=true;change('run')}
+}
+function pause(){
+ if(state==='run'){
+  count('paused');change('pause');
+ }
+}
+$('#pause').onclick=pause;
+$('#start').onclick=begin;
+$('#action').onclick=()=>state==='over'?begin():resume();
+$('#home').onclick=()=>{
+ if(g&&g.score>record){record=g.score;save('best',record)}
+ if(state==='pause')count('exitLevel.'+g.level);
+ g=null;particles=[];pops=[];notice=null;prepareScene(1);change('menu');
+};
+$('#share').onclick=async()=>{
+ if(state!=='over')return;
+ const result=g,link=new URL('./',location.href).href;
+ const text='Я добрался до плана '+g.level+' и набрал '+Tower.compact(g.score)+' очков в «План горит». Сможешь выше?';
+ const status=$('#status'),copy=$('#copy');
+ status.hidden=true;copy.hidden=true;count('shareIntent');
+ if(navigator.share){
+  try{await navigator.share({title:'План горит',text,url:link});count('shared');return}
+  catch(e){if(e.name==='AbortError')return}
+ }
+ if(g!==result||state!=='over')return;
+ try{await navigator.clipboard.writeText(text+' '+link);status.textContent='Результат и ссылка скопированы';count('copied')}
+ catch{
+  copy.hidden=false;copy.value=text+' '+link;copy.focus();copy.select();
+  status.textContent='Скопируй текст со ссылкой';
+ }
+ status.hidden=false;status.scrollIntoView({block:'nearest'});
+};
+function activate(){
+ if(!ready)return;
+ ready=false;acc=0;last=performance.now();
+ if(!firstTap){firstTap=1;count('firstMove')}
+}
+function steer(e){
+ const b=field.getBoundingClientRect();
+ target=clamp((e.clientX-b.left)*W/b.width,14,W-14);
+}
+field.addEventListener('pointerdown',e=>{
+ if(state!=='run'||pointer!==null||e.button!==0)return;
+ e.preventDefault();pointer=e.pointerId;
+ try{field.setPointerCapture(pointer)}catch{}
+ activate();steer(e);
+});
+field.addEventListener('pointermove',e=>{if(state==='run'&&(pointer===e.pointerId||e.pointerType==='mouse'&&pointer===null)){activate();steer(e)}});
+for(const type of ['pointercancel','lostpointercapture','pointerup'])field.addEventListener(type,e=>{
+ if(pointer===e.pointerId)pointer=null;
+});
+field.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('keydown',e=>{
+ const k=e.code;
+ if(k==='Escape'||k==='KeyP'){
+  if(!e.repeat){if(state==='pause')resume();else pause()}
+  return;
+ }
+ if(k==='Tab'&&!$('#modal').hidden){
+  const list=Array.from($('#panel').querySelectorAll('button:not([hidden]),input:not([hidden])'));
+  if(e.shiftKey&&document.activeElement===list[0]){e.preventDefault();list.at(-1).focus()}
+  if(!e.shiftKey&&document.activeElement===list.at(-1)){e.preventDefault();list[0].focus()}
+ }
+ if(k==='Space'&&document.activeElement?.tagName!=='BUTTON'){
+  e.preventDefault();if(e.repeat)return;
+  if(state==='menu'&&!$('#start').disabled)begin();
+  else if(state==='pause'||state==='level')resume();
+  else if(state==='run')pause();
+  else if(state==='over')begin();
+ }
+ if(state==='run'&&['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(k)){
+  e.preventDefault();activate();keys.add(k);target=null;recoverAudio();
+ }
+});
+document.addEventListener('keyup',e=>keys.delete(e.code));
+function suspend(){
+ if(state==='dying')change('over');else pause();
+ checkpoint();syncTrack();last=0;
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();else last=0});
+window.addEventListener('pagehide',suspend);
+window.addEventListener('blur',pause);
+window.addEventListener('resize',()=>{if(innerWidth>innerHeight&&innerHeight<=490)pause()});
+function spark(x,y,color,n,strength=1){
+ for(let i=0;i<(reduced?Math.min(n,3):n)&&particles.length<95;i++){
+  const a=Math.random()*6.28,v=(40+Math.random()*160)*strength;
+  particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v+55,life:.25+.28*Math.random(),color,size:2+Math.random()*4});
+ }
+}
+function event(e){
+ let {what:k,x,y}=e;
+ const hit=['move','promise','firm','split','big','piece','hop'].includes(k);
+ if(k==='death'){
+  newBest=g.score>record;
+  if(newBest){record=g.score;save('best',record)}
+  count('lossLevel.'+g.level);count('gamesOver');
+  rumble=reduced?0:6;deathAt=t;state='dying';
+  $('#pause').disabled=true;
+  spark(x,y,'#ffb02e',30);spark(x,y,'#ff4722',28,1.4);
+  fx(350,55,.52,.06,'sawtooth');fx(170,38,.44,.066,'triangle',.07);
+  return;
+ }
+ if(k==='level'){
+  count('cleared.'+(g.level-1));spark(x,y,'#ffe139',42,1.6);
+  fx(520,540,.15);fx(660,680,.12,.033,'square',.1);fx(820,1040,.3,.03,'square',.21);
+  if(g.freeze)change('level');
+  else{
+   prepareScene(g.level);
+   notice={s:'ПЛАН '+g.level+'   ЦЕЛЬ +30%',until:t+1.75,color:gold};
+  }
+  return;
+ }
+ if(hit){
+  spark(x,y,k==='promise'?'#ff516b':'#7efcff',k==='promise'?19:7);
+  fx(225+Math.min(15,g.streak)*19,k==='big'?1340:520+Math.min(g.streak,14)*19,k==='big' ? .29:.1,.046,'triangle');
+  if(k==='promise'||k==='split'){fx(175,63,.15,.025,'sawtooth');rumble=reduced?0:2.5}
+  if(k==='big')rumble=reduced?0:3;
+ }else if(k==='coin'){
+  fx(940,1220,.075,.026);fx(1530,1540,.07,.017,'square',.06);spark(x,y,'#ffdf55',8,.55);
+ }else{
+  spark(x,y,'#8effe3',22);fx(470,1530,.28,.036);count('bonus.'+k);
+ }
+ if(e.value){
+  progressFlash=.15;
+  pops.push({x:clamp(x+(x<W/2?63:-63),40,W-40),y:y+(hit?12:6),text:'+'+Tower.compact(e.value),life:.56,gold:!hit});
+ }
+ if(messages[k]&&(!hit||!notice||notice.until<t)){
+  notice={s:messages[k],until:t+(hit ? .83:1.55),color:hit?'#ffdb68':'#90fff5'};
+ }
+}
+function step(dt){
+ if(state==='run'&&!ready){
+  acc+=dt;
+  const axis=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA'));
+  while(acc>=1/120&&state==='run'){
+   acc-=1/120;Tower.tick(g,1/120,target,axis);
+   for(const e of g.events)event(e);
+   g.events.length=0;
+  }
+ }
+ if(state==='dying'&&t-deathAt>.68)change('over');
+ if(state!=='run'&&state!=='dying')return;
+ for(let i=particles.length-1;i>=0;i--){
+  const p=particles[i];p.y+=p.vy*dt;p.x+=p.vx*dt;p.vy-=385*dt;p.life-=dt;
+  if(p.life<=0)particles.splice(i,1);
+ }
+ for(let i=pops.length-1;i>=0;i--){
+  const p=pops[i];p.y+=dt*76;p.life-=dt;
+  if(p.life<=0)pops.splice(i,1);
+ }
+ progressFlash=Math.max(0,progressFlash-dt);rumble=Math.max(0,rumble-20*dt);
+}
