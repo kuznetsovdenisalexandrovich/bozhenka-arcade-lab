@@ -39,6 +39,15 @@ footer{position:absolute;bottom:3.8%;width:100%;left:0;display:grid;justify-item
 #rotate{display:none}
 @media (max-height:490px) and (orientation:landscape){main{display:none}#rotate{display:block;text-align:center}}
 @media(max-height:560px){footer{gap:14px;bottom:3%}#action{height:42px}main{gap:10px}}
+
+#share{pointer-events:auto;width:76%;min-height:44px;background:#1a1452;color:#8efaff;border-color:#6374d0;font-size:clamp(18px,5vw,24px)}
+#share[hidden]{display:none}
+body.result #hint{display:none}
+body.result #action{height:clamp(44px,6.7dvh,60px)}
+body.result footer{gap:16px}
+#action{font-size:clamp(21px,6vw,31px)}
+#action[disabled]{opacity:.75}
+#share:focus-visible,#action:focus-visible{outline-color:#ff64bd}
 </style>
 <main>
 <header><img src="pad.png" alt=""><strong>Боженька Аркада</strong>
@@ -47,10 +56,14 @@ footer{position:absolute;bottom:3.8%;width:100%;left:0;display:grid;justify-item
 <button id="theme" aria-label="Сменить тему"><svg viewBox="0 0 24 24"><path id="moon" d="M13 2a10 10 0 1 0 9 13A9 9 0 0 1 13 2"/><g id="sun"><circle cx="12" cy="12" r="5"/><path stroke="currentColor" stroke-width="2" d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></g></svg></button>
 <button id="pause" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></button></header>
 <section><canvas aria-label="Вторжение возражений. Двигайся пальцем или стрелками, стрельба автоматическая."></canvas>
-<footer><button id="action" disabled>Играть</button><div id="hint">Веди пальцем · Стрельба автоматическая</div></footer></section>
+<footer><button id="action" disabled>Играть</button><button id="share" hidden>Поделиться</button><div id="hint">Веди пальцем · Стрельба автоматическая</div></footer></section>
 </main>
 <div id="rotate">Поверни телефон вертикально</div>
-<script src="game.js?v=2"></script>
-<script src="sound.js?v=2"></script>
-<script src="render.js?v=2"></script>
-<script src="start.js?v=2"></script></html>
+<script src="game.js?v=3"></script>
+<script src="worlds.js?v=3"></script>
+<script src="prizes.js?v=3"></script>
+<script src="campaign.js?v=3"></script>
+<script src="result.js?v=3"></script>
+<script src="sound.js?v=3"></script>
+<script src="render.js?v=3"></script>
+<script src="start.js?v=3"></script></html>

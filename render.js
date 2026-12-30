@@ -1,20 +1,26 @@
 function hud(){
  box(0,0,W,44,'#100935ef');box(0,43,W,1,'#6553bd');
  sprite('coin',23,22,20,14);print(String(score).padStart(6,'0'),44,22,19,gold,87,'left');
- print(wave===4?'БОСС':'ВОЛНА '+wave,185,22,18,cyan);
+ print('УР. '+level,183,12,16,cyan,112);
+ print(wave===4?'БОСС':'ВОЛНА '+wave,183,32,14,'white',110);
  for(let i=0;i<3;i++){c.globalAlpha=i<lives?1:.22;sprite('buddy',273+30*i,22,20)}
  c.globalAlpha=1;
 }
 function over(){
- box(0,0,W,H,'#0e0836db');
- const win=state==='win',paused=state==='pause';
- const y=H*.25;
- if(win)for(let i=0;i<26;i++)star(10+(i*61)%340,(t*57+i*97)%H,3,i%2?gold:cyan);
- hero(180,y-36+5*sin(t*3),5);
- headline(paused?'ПАУЗА':win?'ПОБЕДА!':'GAME OVER',H*.388,52,300,!paused);
- print(paused?'Возражения подождут':finalLine,180,H*.50,20,'#fff',320);
- print('СЧЁТ  '+score,180,H*.61,30,gold);
- print(wave===4?'Босс · После праздников':'Волна '+wave+' из 3',180,H*.69,19,cyan)
+ const paused=state==='pause',success=state==='passed'||state==='win';
+ const compact=H<555;
+ const bottom=round(($('footer').getBoundingClientRect().top-field.getBoundingClientRect().top)*H/field.clientHeight);
+ const y=bottom*.47;
+ box(0,0,W,H,'#0e0836bd');
+ if(success)for(let i=0;i<22;i++)star(10+(i*61)%340,(t*57+i*97)%H,3,i%2?gold:cyan);
+ hero(180,bottom*.12,compact?3:4);
+ headline(paused?'ПАУЗА':success?'ПОБЕДА!':state==='ended'?'ИТОГ':'GAME OVER',bottom*.30,Math.min(50,bottom*.115),305,!paused);
+ print((practice?'Тест · ':'')+'Уровень '+level+' · '+zone().name,180,y,22,gold,322);
+ print(success?'Босс повержен':wave===4?'Босс · '+zone().boss:'Волна '+wave+' из 3',180,bottom*.565,17,cyan,317);
+ print('СЧЁТ  '+score,180,bottom*.69,27,'#fff',320);
+ print(paused?'Возражения подождут':prize||finalLine,180,bottom*.805,18,prize?gold:'#fff',318);
+ const note=state==='passed'?'Дальше · '+(level+1)+' · '+worldFor(level+1).name:practice?'Пробный запуск':('Рекорд · '+record);
+ print(note,180,bottom*.916,17,cyan,313)
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function explosion(q){
@@ -35,14 +41,14 @@ function explosion(q){
 function drawEnemy(e){
  const x=e.x,y=e.y;
  if(e.id===5){
-  const angry=e.hp<=12;
-  bubble('ДАВАЙТЕ ПОСЛЕ ПРАЗДНИКОВ',180,74,5,18);
+  const angry=e.hp<=hpMax()/3;
+  bubble(zone().boss,180,74,zone().hue,18);
   for(let j=0;j<12;j++){
    box(51+j*22,106,16,9,ink);
-   box(53+j*22,108,4*clamp(e.hp-j*3,0,3),5,angry?gold:pink)
+   box(53+j*22,108,12*clamp(e.hp*12/hpMax()-j,0,1),5,angry?gold:pink)
   }
   if(attack<.38)star(x,y+47,5+round((.38-attack)*21),gold);
-  ufo(5,x,y,5);
+  bossArt(x,y,5);
   if(e.flash>0)star(x,y+25,8,'white');
   return
  }
@@ -129,7 +135,8 @@ function waveCard(){
  box(0,mid-66,W,132,'#0d0736f5');
  const emblem=[0,0,3,6,5][wave];
  const bob=reduced.matches?0:4*sin(5*t);
- ufo(emblem,180,round((mid-65+44)/2+bob),boss?4:3);
+ if(boss)bossArt(180,(mid-65+44)/2+bob,4);
+ else ufo(emblem,180,round((mid-65+44)/2+bob),3);
  for(const d of [-1,1]){
   box(0,mid+65*d,W,2,accent);
   for(let j=0;j<5;j++){
@@ -138,7 +145,7 @@ function waveCard(){
   }
  }
  headline(boss?'БОСС':'ВОЛНА 0'+wave,mid-22,47,218,boss||wave===3);
- print(waves[wave].line,180,mid+33,20,'#fff',320);
+ print(boss?zone().boss:wave===1?'Уровень '+level+' · '+zone().name:waves[wave].line,180,mid+33,20,'#fff',320);
  c.restore()
 }
 function tube(){
@@ -170,7 +177,7 @@ function match(dt){
  }else drawWorld();
  c.restore();
  tube();hud();
- const status=finish||banner>0&&wave>1?'':boost>0?'Тройной залп · '+Math.ceil(boost)+' с':elapsed<6&&wave===1?'Веди пальцем влево и вправо':'';
+ const status=finish||banner>0&&wave>1?'':boost>0?'Тройной залп · '+Math.ceil(boost)+' с':elapsed<6&&wave===1&&level===1?'Веди пальцем влево и вправо':zone().name;
  if(status){box(34,H*.927-15,292,30,'#110936df');print(status,180,H*.927,17,boost>0?gold:cyan)}
  else for(let j=-1;j<2;j++)box(164+j*42,H*.94,32,3,'#9377ef88')
 }
