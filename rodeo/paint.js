@@ -134,7 +134,7 @@ function telephone(t){
  for(let [a,b,v] of dots){const l=(b+v*t)%H;if(l<ground-32)rect((a+W-t*v*.24%W)%W,l,1,1,'#fff9')}
  for(let i=0;i<16;i++)rect(x+88+3*sin(i*.3+2*t),ground-41-i*2,2,1,'#fff6');
  c.save();c.translate(x,y);c.scale(k,k);
- const shake=state==='hello'?4:state==='dial'&&dialPress?1.7:0;
+ const shake=state==='hello'?4:state==='dial'&&swipe?1.7:0;
  c.translate(shake*sin(39*t),0);oval(0,4,77,9,'#0d0e13aa');
  line([-50,-53,-80,-35,-82,-4,-74,8,-49,7,-46,-6],'#16151b',5);
  for(let i=0;i<13;i++)oval(-81+2*sin(3*i),-33+3*i,4,1,'#73777e');
@@ -147,7 +147,7 @@ function telephone(t){
  c.translate(0,-76-shake*abs(sin(t*28)));c.rotate(shake*.022*sin(21*t));
  receiver();c.restore();
  if(land){rect(W*.5,0,W*.5,H,'#02030855')}
- if(state==='hello'||dialPress!==null){
+ if(state==='hello'||swipe!==null){
   c.save();c.translate(x,y-93*k);c.scale(k,k);
   for(let d of [-1,1])for(let i=0;i<3;i++){
    const h=i*8+(t*22)%8;
@@ -275,6 +275,114 @@ function bull(t){
 function paint(ms){
  const t=reduced?.26:ms/1000;
  c.drawImage(bg,0,0);
- if(winter)telephone(t);else bull(t);
+ if(winter)telephone(t);else if(state==='menu'||state==='pause'&&oldState==='menu')bull(t);else front(t);
  if(!reduced&&flash>0)rect(0,0,W,H,'rgba(255,250,195,'+flash+')')
+}
+
+// In the ring the camera faces the animal. Each leg, the reins, the
+// rider's torso and the head move on different pivots.
+function cowboy(t,lean,flight,u){
+ c.save();c.translate(-94*flight,-16-80*flight+83*flight*flight);
+ c.rotate(lean+flight*5.2);
+ for(let d of [-1,1]){
+  c.save();c.scale(d,1);
+  line([3,-2,21,0,31,16,30,27],ink,14);
+  line([3,-2,21,0,31,16,30,27],'#2456b8',9);
+  line([14,-4,23,-2,29,9],'#60bdff',3);
+  path([23,17,36,13,39,23,48,25,48,31,36,34,26,32],'#973827',ink,3);
+  line([25,20,36,17],'#ffa238',3);
+  star(31,26,4,'#ffe57b');c.restore()
+ }
+ path([-15,-29,-10,-34,11,-34,17,-28,11,0,-12,0],'#47c6fe',ink,3);
+ path([-11,-29,12,-29,7,-6,-2,-4,-10,-14],'#e8ffff',null);
+ rect(-13,-6,26,6,'#52233b');rect(-4,-6,8,6,'#ffb029');rect(-2,-5,4,3,'#fff37c');
+ const v=sin(t*12);
+ path([-3,-29,2,-29,-3,-21,-19,-16+u*4,-36,-23+v*6,-42,-19+v*6,-38,-14+v*6,-21,-9+u*4,-2,-15],'#ff2343',ink,1.8);
+ line([-13,-26,-23,-34,-31+4*u,-48+7*v],ink,11);
+ line([-13,-26,-23,-34,-31+4*u,-48+7*v],'#ff9b50',6);
+ line([-13,-26,-21,-32],'#8efaff',9);
+ c.save();c.translate(-31+4*u,-49+7*v);c.rotate(-.43);
+ path([-5,5,-7,-4,-4,-7,4,-7,7,-1,4,5],'#ffc376',ink,2.4);
+ for(let i=-3;i<5;i+=3)rect(i,-6,1,4,'#b6553d');
+ c.restore();
+ line([12,-25,21,-16,11,-7],ink,12);
+ line([12,-25,21,-16,11,-7],'#fc9e53',7);line([13,-25,18,-20],'#84e8ff',9);
+ oval(9,-9,7,6,ink);oval(9,-9,5,4,'#ffd174');
+ c.translate(0,-48);c.rotate(-.08+sin(t*8)*.04-lean*.24);
+ for(let d of [-1,1]){
+  oval(d*18,3,6,7,ink);oval(d*18,3,4,4,'#fd9857')
+ }
+ path([-18,-10,-13,-18,14,-18,19,-6,17,9,10,17,-10,17,-17,9],'#f2854d',ink,3);
+ path([-13,-9,13,-12,16,4,9,12,-7,14,-13,7],'#ffcf86',null);
+ for(const d of [-1,1]){
+  oval(d*8,0,8.5,9,ink);oval(d*8,0,6.6,7.3,'#fffbed');
+  oval(d*7-lean*3,1,2.9,4.4,ink);rect(d*7-lean*3-2,-2,2,2,'white');
+  line([d*3,-11,d*11,-9],ink,2.3)
+ }
+ oval(0,11,5,4,ink);rect(-3,12,6,2,'#ff5276');
+ c.translate(0,-12-2*abs(u));c.rotate(-.11+u*.14);
+ path([-20,-1,-15,-17,-9,-20,1,-17,13,-21,18,-17,21,1],'#e77420',ink,2.8);
+ path([-14,-14,-8,-17,1,-15,12,-19,16,-14,12,-9,-15,-8],'#ffbe34',null);
+ path([-19,-7,19,-9,21,0,-20,2],'#20dccf',ink,2);
+ path([-32,-8,-19,-3,1,-2,20,-5,31,-11,28,-1,18,4,0,5,-22,4,-30,-1],'#ffb32a',ink,2.5);
+ line([-28,-4,-17,1,1,2,19,-1,28,-5],'#ffe978',2);
+ star(0,-5,5,'#fff4a8');
+ c.restore()
+}
+function front(t){
+ const idle=state==='mount',win=state==='win',fall=state==='fall';
+ const live=state==='ride',motion=live&&!reduced;
+ const xdir=live?g.target-.5:0;
+ const wind=motion?g.windup*Math.sign(g.to-g.from):0;
+ const thrust=motion?g.thrust:0;
+ const phase=t*(idle?6:11);
+ const u=sin(phase),stride=abs(cos(phase*.5));
+ const lean=live?clamp((g.pos-g.target)*1.6,-.62,.62):0;
+ const k=scale*(.95+.10*thrust),x=bounds.x+k*(xdir*46+wind*5);
+ const y=ground-k*(46+9*stride+thrust*6);
+ const tilt=xdir*.52+u*(idle?.055:.12)-wind*.13;
+ const fly=fall?clamp(g.fx*1.35,0,1):0;
+ if(!reduced){
+  for(let i=0;i<20;i++){
+   const a=(i*.39+t*(1.55+thrust))%1;
+   oval(x+(i%2?-1:1)*k*(23+53*a),ground-(6+10*thrust)*k*sin(a*PI),k*(2+5*a),k*(2+a),'#ffe885b0')
+  }
+  if(thrust>.38)for(let i=0;i<20;i++){
+   const a=i/20*PI*2,r=62+((i*37+t*165)%38);
+   line([x+k*r*cos(a),y+k*r*.67*sin(a),x+k*(r+15)*cos(a),y+k*(r+15)*.67*sin(a)],'#fff7ba9c',1.8)
+  }
+ }
+ oval(x,ground,46*k,7*k,'#530d39aa');oval(x,ground,30*k,4*k,'#561433b0');
+ c.save();c.translate(x,y);c.scale(k,k);c.rotate(tilt);
+ // The tail trails the turn.
+ const tail=[];
+ for(let i=0;i<=60;i++)tail.push(26+i*.85+3*cos(i*.84),-7-i*.78+7*sin(i*.055+t*7)+3*sin(i*.84));
+ line(tail,ink,3.8);line(tail,'#9363ae',1.4);
+ const tip=tail.slice(-2);rect(tip[0]-3,tip[1]-7,7,10,ink);rect(tip[0]-1,tip[1]-11,3,6,'#ffcf43');
+ for(let d of [-1,1]){
+  hoof(d*16,17-d*u*6,d*.2+u*.2);
+  hoof(d*29,17+d*u*5,d*-.18-u*.26)
+ }
+ oval(0,3,38,27,ink);oval(0,2,34,25,'#9b143a');
+ c.save();c.scale(.93,.88);receiver();c.restore();
+ for(const d of [-1,1]){
+  oval(49*d,14,12,8,ink);oval(49*d,13,10,6,'#ff8662');
+  for(let i=-1;i<=1;i++)for(let j of [-2,2])oval(49*d+5*i,13+j,1.4,1.3,ink)
+ }
+ cowboy(t,lean-tilt*.38,fly,u);
+ c.translate(8*xdir,7+2*u+wind*2);c.rotate(-tilt*.5+wind*.28);c.scale(1.16+thrust*.15,1.16+thrust*.15);
+ horns();
+ path([-22,-9,-12,-18,11,-18,22,-9,21,9,11,21,-12,21,-21,9],'#b5173b',ink,2.8);
+ path([-19,-9,-10,-16,10,-16,19,-8,14,6,-14,6],'#ff4139',null);
+ line([-10,-13,0,-14,8,-13],'#ff9165',2);
+ for(let d of [-1,1]){
+  c.save();c.scale(d,1);
+  path([2,0,16,-6,16,4,11,7,4,6],thrust>.6?'#ffcd19':'#fff7b5',ink,1.8);
+  rect(6,0,4,6,ink);line([2,-1,17,-7],ink,3.4);c.restore();
+  if(!reduced&&thrust>.4)for(let i=0;i<4;i++)oval(d*(10+i*5),16+i*3,2+i,2+i,'#fff9d6cb')
+ }
+ oval(0,14,17,10,ink);oval(0,14,15,8,'#ff9061');oval(-7,13,3,4,'#611239');oval(7,13,3,4,'#611239');
+ c.strokeStyle='#ffde48';c.lineWidth=3;c.beginPath();c.arc(0,19,5,0,PI*1.99);c.stroke();
+ c.restore();
+ if(!reduced&&win)for(const [a,b,v] of dots)rect(a+6*sin(b+t*5),(b+t*v*4)%H,2,4,['#ff3079','#32ffec','#ffcf33','#fef1ff'][a%4])
 }

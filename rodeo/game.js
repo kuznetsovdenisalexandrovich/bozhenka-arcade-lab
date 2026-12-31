@@ -1,31 +1,30 @@
 'use strict';
 let g,oldState,raf,stamp=0,painted=-500,flash=0,backApi;
-let dialPress=null,steering=null,repeatIn=0,keys=new Set(),record=Number(read('record'))||0;
+let swipe=null,steering=null,keys=new Set(),record=Number(read('record'))||0;
 const moods=['Спокойный','Скептик','Торопыга','Секретарь','Закупщик','Директор','Невозмутимый','Собственник','Финансист','Самый занятой'];
-const results=['Занято','Не отвечает','Вне доступа','Перезвоните','Сброс','Автоответчик','Длинные гудки','Номер изменён','Нет сигнала','Абонент спит'];
 const strikes=['«Мне некогда!»','«Где взяли номер?»','«Дорого!»','«На почту!»','«Я на встрече!»','«У нас уже есть!»','«Я подумаю!»','«После праздников!»'];
 const deal=n=>n%10===1&&n!==11?'встреча':n%10>=2&&n%10<=4&&!(n>=12&&n<=14)?'встречи':'встреч';
 const pauseable=()=>['dial','hello','ride','mount','win','fall','miss'].includes(state);
 const modal=()=>state==='end'||state==='pause';
 function saveRun(){
  try{
-  if(!g||state==='menu')sessionStorage.removeItem('rodeo-v1');
-  else sessionStorage.setItem('rodeo-v1',JSON.stringify({g,mode:state==='pause'?oldState:state,date:Date.now()}))
+  if(!g||state==='menu')sessionStorage.removeItem('rodeo-v2');
+  else sessionStorage.setItem('rodeo-v2',JSON.stringify({g,mode:state==='pause'?oldState:state,date:Date.now()}))
  }catch{}
 }
 function restore(){
  try{
-  const v=JSON.parse(sessionStorage.getItem('rodeo-v1'));
+  const v=JSON.parse(sessionStorage.getItem('rodeo-v2'));
   if(v?.g?.schedule?.length===10&&Date.now()-v.date<86400000&&v.g.tried<=300)return v
  }catch{}
 }
 function startDay(day=1){
- const schedule=Array.from({length:10},(_,i)=>i===0?6+Math.floor(Math.random()*4):i===9?300:30*i+5+Math.floor(Math.random()*18));
- g={day,schedule,tried:0,answers:0,wins:0,misses:0,elapsed:0,fx:0,pos:.5,target:.5,life:1,span:.38,secs:8};
- wake();mode('dial');pulse('select')
+ const schedule=Array.from({length:10},(_,i)=>3*(i===0?3+Math.floor(Math.random()*2):i===9?100:i*10+2+Math.floor(Math.random()*7)));
+ g={day,schedule,combo:0,shield:false,tried:0,answers:0,wins:0,misses:0,elapsed:0,fx:0,pos:.5,target:.5,life:1,span:.38,secs:8};
+ wake();nextSet();pulse('select')
 }
 function unset(){
- keys.clear();dialPress=null;steering=null;repeatIn=0;
+ keys.clear();cancelSwipe();steering=null;
 }
 function score(){
  $('#dialed').textContent=g.tried+'/300';
@@ -55,7 +54,7 @@ function headline(upper,title){
 }
 function mode(next){
  state=next;
- if(next!=='hello')unset();
+ unset();
  if(next!=='ride')window.ArcadeHaptics?.danger(0);
  stamp=0;main.dataset.mode=next;
  const menu=state==='menu',ice=['dial','hello','miss'].includes(next);
@@ -74,14 +73,10 @@ function mode(next){
  if(menu){
   $('#best').textContent=record?'Рекорд за смену — '+record+' '+deal(record):'300 номеров за смену'
  }else if(ice){
-  const alert=next==='hello',miss=next==='miss';
-  headline(alert?'Клиент на линии':miss?'Связь прервана':'Смена '+g.day+'  /  Холодная база',
-    alert?'Алло!':miss?'Ты сбросил звонок':g.tried?'Следующий номер':'300 попыток');
-  $('#hint').textContent=alert?'Клиент ответил!':miss?'Дай клиенту договорить.':'Жми или держи для набора.\nНа «Алло!» отпусти палец.';
-  $('#dial span').textContent=alert?(dialPress!==null?'Отпусти!':'Не нажимай!'):miss?'Звонок сброшен':'Звонить'
+  drawPorts()
  }else if(ride){
   headline('Клиент '+g.answers+'  /  '+moods[g.answers-1],next==='mount'?(g.elapsed?'Вернись в седло':'Удержись '+g.secs+' сек.'):'Держись!');
-  $('#guide').textContent=next==='mount'?'Веди за зелёной зоной':'Держись в зелёной зоне';
+  $('#guide').textContent=g.shield?'Веди за зелёным · Страховка':next==='mount'?'Веди за зелёной зоной':'Держись в зелёной зоне';
   gauge()
  }else if(next==='win'||next==='fall'){
   headline(next==='win'?'«Хорошо, до встречи!»':'«Я вам перезвоню…»',next==='win'?'Встреча назначена!':'Клиент сорвался')
@@ -111,50 +106,144 @@ function back(){
  else if(state==='end')mode('menu');
  else pause()
 }
-function call(){
- if(state!=='dial'||g.tried>=300)return;
- g.tried++;score();
- if(g.tried===g.schedule[g.answers]){
-  g.answers++;g.fx=0;mode('hello');
+const ports=[...document.querySelectorAll('.port')];
+const voices=['«Алло!»','«Слушаю»','«Да?»','«Кто?»','«Да-да?»','«Это я»','«Привет!»'];
+const tones=['Занято','Гудки','Сброс','Нет сети','Факс','Отбой','Нет связи','Вне сети'];
+const sample=arr=>arr[Math.floor(Math.random()*arr.length)];
+function nextSet(){
+ if(g.tried>=300){mode('end');return}
+ g.tried+=3;g.fx=0;
+ const talk=g.tried===g.schedule[g.answers];
+ g.port=talk?Math.floor(Math.random()*3):-1;
+ if(talk)g.answers++;
+ let pool=tones.slice();
+ g.cues=ports.map((p,i)=>i===g.port?sample(voices):pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+ g.limit=talk?Math.max(1.48,2.52-.122*g.answers):1.66;
+ g.hold=g.tried===3;
+ g.caption='';
+ if(state==='dial'&&!talk){
+  unset();score();drawPorts();saveRun()
+ }else mode(talk?'hello':'dial');
+ if(talk){
   pulse('alarm');
-  for(const d of [0,.19])for(const f of [440,480])fx(f,f,.14,.08,'sine',d);
-  return
- }
- $('#line').textContent=results[(g.tried*7+Math.floor(g.tried/3))%results.length];
- fx(460+g.tried%6*62,400,.07,.032,'sine');
- if(g.tried%3===1)pulse('hit');
- if(g.tried%10===0)saveRun()
+  for(const d of [0,.19])for(const f of [440,480])fx(f,f,.14,.064,'sine',d)
+ }else fx(385,319,.12,.028,'triangle')
 }
-function dial(id){
- if(dialPress!==null)return;
- if(state==='hello'){
-  if(g.fx>.17)loseCall();
-  return
- }
- if(state!=='dial')return;
- dialPress=id;repeatIn=.26;call();
- if(state==='dial')$('#dial span').textContent='Набор…'
+function drawPorts(){
+ const fail=state==='miss',first=g.hold;
+ headline('Смена '+g.day+'  /  Автодозвон',fail?g.caption:first?'Все молчат':g.port>=0?'Кто ответил?':g.shield?'Есть страховка':g.combo?'Серия '+g.combo+' из 3':'Лови голос');
+ $('#hint').textContent=fail?'Следом ещё три номера':first?'Смахни любую линию вниз':g.port>=0?'Смахни голос вверх':'Голос — вверх, тишина — вниз';
+ $('#subhint').textContent=first?'Так пропускают пустые звонки':fail?g.port<0?'Здесь никто не ответил':'Ответили на линии '+(g.port+1):g.shield?'Один рывок простится':'Три верных сброса дают страховку';
+ ports.forEach((p,i)=>{
+  p.querySelector('b').textContent=g.cues[i];
+  p.classList.toggle('picked',fail&&i===g.port);
+  p.style.removeProperty('transform');
+  p.setAttribute('aria-label','Линия '+(i+1)+'. '+g.cues[i])
+ });
+ updateClock()
+}
+function updateClock(){
+ $('#fuse').style.transform='scaleX('+(g.hold?1:clamp(1-g.fx/g.limit,0,1))+')'
+}
+function reject(reason){
+ if(g.port>=0)g.misses++;
+ g.combo=0;g.fx=0;g.caption=reason;
+ mode('miss');pulse('hurt');fx(260,90,.33,.06,'triangle')
+}
+function pick(index,up){
+ if(!['dial','hello'].includes(state))return;
+ if(up&&index===g.port&&g.port>=0){enterArena();return}
+ if(g.port>=0){reject(up?'Не та линия':'Клиент сброшен');return}
+ if(up){reject('Никто не ответил');return}
+ if(!g.shield&&++g.combo===3){g.shield=true;g.combo=0;pulse('bonus');fx(680,1220,.18,.06,'sine')}
+ else pulse('select');
+ nextSet()
+}
+function cancelSwipe(){
+ if(swipe)ports[swipe.index].style.removeProperty('transform');
+ swipe=null
 }
 function release(id){
- if(dialPress===id){
-  dialPress=null;
-  if(state==='hello')$('#dial span').textContent='Не нажимай!';
-  if(state==='dial'){$('#dial span').textContent='Звонить';saveRun()}
- }
+ if(swipe?.id===id)cancelSwipe();
  if(steering===id)steering=null
 }
-function loseCall(){
- if(state!=='hello')return;
- g.misses++;g.fx=0;mode('miss');pulse('hurt');fx(260,90,.46,.085,'triangle')
+function swipeMove(e){
+ if(!swipe||swipe.id!==e.pointerId)return;
+ const dy=e.clientY-swipe.y,dx=e.clientX-swipe.x;
+ const p=ports[swipe.index];
+ p.style.transform='translateY('+clamp(dy*.38,-24,14)+'px)';
+ if(abs(dy)>=24&&abs(dy)>abs(dx)*.8){
+  const n=swipe.index;
+  cancelSwipe();pick(n,dy<0)
+ }
+}
+for(const [i,p] of ports.entries()){
+ p.addEventListener('pointerdown',e=>{
+  if(e.button!==0||swipe||!['dial','hello'].includes(state))return;
+  swipe={id:e.pointerId,x:e.clientX,y:e.clientY,index:i};
+  p.setPointerCapture(e.pointerId)
+ });
+ p.addEventListener('pointermove',swipeMove);
+ p.addEventListener('pointerup',e=>{
+  if(swipe?.id!==e.pointerId)return;
+  swipeMove(e);
+  if(swipe)$('#hint').textContent=g.port>=0?'Проведи вверх по ответу':'Проведи по линии вниз';
+ });
+ p.addEventListener('keydown',e=>{
+  if(e.repeat){e.preventDefault();return}
+  if(!['ArrowUp','ArrowDown'].includes(e.code))return;
+  e.preventDefault();e.stopPropagation();pick(i,e.code==='ArrowUp')
+ });
+ p.onclick=e=>{if(e.detail===0&&e.isTrusted)pick(i,true)}
+}
+// Each move begins exactly where the previous one ended. Short feints can
+// reverse mid-stride; full traversals get more time than a small sidestep.
+function move(){
+ g.wave++;
+ const first=g.wave===1;
+ const r=Math.random();
+ const hard=!first&&g.pattern!=='rush'&&r<.28;
+ const trick=!first&&!hard&&r<.58;
+ const side=g.target<.49?1:g.target>.51?-1:Math.random()<.5?1:-1;
+ const max=.49-g.span*.5;
+ g.from=g.target;
+ const goal=.5+side*(max-.07*Math.random());
+ g.pattern=first?'leap':hard?'rush':trick?'fake':r<.77?'stutter':'leap';
+ g.to=goal;
+ if(trick&&abs(g.from-.5)>.15){
+  g.to=clamp(g.from+side*(.015+.05*Math.random()),.5-max,.5+max);
+ }
+ g.bend=side*(.21+.135*Math.random());
+ g.delay=first?.18:.04+Math.random()*(hard?.18:.32);
+ g.duration=g.delay+(hard?.62+Math.random()*.17:trick?.72+Math.random()*.29:.90+Math.random()*.55)/g.rate;
+ g.kick=hard?1:trick?.74:.43;
+ if(hard||trick){
+  $('#line').textContent=sample(strikes);
+  pulse(hard?'break':'land');fx(hard?185:135,65,.14,.05,'triangle')
+ }else $('#line').textContent=g.life<.45?'Держись!':'Не слетай!'
+}
+function buck(dt){
+ g.beat+=dt;
+ if(g.beat>=g.duration){g.beat-=g.duration;move()}
+ const t=clamp((g.beat-g.delay)/(g.duration-g.delay),0,1);
+ let u=t;
+ if(g.pattern==='stutter')u=t+sin(2*PI*t)*.137;
+ if(g.pattern==='rush')u=t*t*(2-t);
+ let pos=g.from+(g.to-g.from)*(.5-.5*cos(PI*u));
+ if(g.pattern==='fake')pos+=g.bend*sin(t*PI)**2;
+ if(g.pattern==='leap')pos+=.025*sin(4*PI*t)*sin(PI*t);
+ g.target=clamp(pos,g.span*.5+.005,.995-g.span*.5);
+ g.thrust=sin(PI*t)*g.kick;
+ g.windup=t===0?g.beat/g.delay:Math.max(0,1-7*t);
 }
 function enterArena(){
  g.elapsed=0;g.pos=g.target=.5;g.life=1;g.fx=0;
  const n=g.answers-1+Math.min(3,g.day-1)*.55;
  g.secs=8+Math.min(5,Math.floor(n/2));
- g.span=.348-Math.min(.126,n*.014);
- g.rate=.6+Math.min(.62,n*.065);
- g.from=.5;g.to=Math.random()<.5?.24:.76;g.beat=0;g.duration=1/g.rate;g.wave=0;
- g.anger=0;flash=.72;
+ g.span=.338-Math.min(.132,n*.015);
+ g.rate=.78+Math.min(.50,n*.058);
+ g.beat=0;g.duration=0;g.wave=0;g.thrust=0;g.windup=0;g.grace=0;g.center=.5;g.staticFor=0;
+ g.combo=0;flash=.72;move();
  mode('mount');pulse('boss');fx(220,990,.26,.04,'triangle')
 }
 function grab(id,x){
@@ -177,35 +266,26 @@ function gauge(){
  $('#time').textContent=Math.max(0,g.secs-g.elapsed).toFixed(1).replace('.',',')+' с'
 }
 function play(dt){
- if(state==='dial'){
-  if(dialPress!==null&&(repeatIn-=dt)<=0){repeatIn+=.118;call()}
- }else if(state==='hello'){
-  g.fx+=dt;
-  const windowSec=Math.max(.56,1.05-.05*(g.answers-1));
-  if(g.fx>=windowSec){
-   if(dialPress!==null)loseCall();
-   else enterArena()
+ if(state==='dial'||state==='hello'){
+  if(g.hold)return;
+  g.fx+=dt;updateClock();
+  if(g.fx>=g.limit){
+   if(g.port>=0)reject('Не успел ответить');
+   else nextSet()
   }
  }else if(state==='ride'){
-  g.elapsed+=dt;g.beat+=dt;
-  if(g.beat>=g.duration){
-   g.wave++;g.beat-=g.duration;g.from=g.to;
-   const hit=g.wave%3===2;
-   const edge=g.span*.5+.017;
-   const range=hit?.5-edge:Math.min(.5-edge,.244+Math.random()*.09);
-   g.to=.5+(g.from>.5?-range:range);
-   g.duration=(hit?.77:1+Math.random()*.25)/g.rate;
-   if(hit){
-    $('#line').textContent=strikes[(g.answers+g.wave)%strikes.length];
-    g.anger=.8;pulse('break');fx(160,70,.15,.058,'triangle')
-   }else if(g.anger<=0)$('#line').textContent=g.life<.45?'Не отпускай!':'Держись!'
-  }
-  g.anger=Math.max(0,g.anger-dt);
-  const a=g.beat/g.duration;
-  g.target=g.from+(g.to-g.from)*(.5-.5*cos(PI*a));
+  g.elapsed+=dt; buck(dt);
   if(keys.size)g.pos=clamp(g.pos+dt*1.04*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),0,1);
-  const outside=abs(g.pos-g.target)>g.span*.5;
-  g.life=clamp(g.life+dt*(outside?-.57:.22),0,1);
+  if(abs(g.pos-g.center)>.045){g.staticFor=0;g.center=g.pos}
+  else g.staticFor+=dt;
+  const outside=abs(g.pos-g.target)>g.span*.5||g.staticFor>1.55;
+  if(g.staticFor>1.55)$('#line').textContent='Двигайся!';
+  g.grace=Math.max(0,g.grace-dt);
+  if(outside&&g.shield&&g.life<.52){
+   g.grace=.75;g.shield=false;g.life=.82;
+   $('#guide').textContent='Страховка сработала!';pulse('shield')
+  }
+  g.life=clamp(g.life+dt*(outside?(g.grace?0:-.61):.23),0,1);
   window.ArcadeHaptics?.danger(outside?1-g.life:.0);
   gauge();
   if(g.life<=0||g.elapsed>=g.secs){
@@ -217,7 +297,7 @@ function play(dt){
   }
  }else if(['win','fall','miss'].includes(state)){
   g.fx+=dt;
-  if(g.fx>=1.92)mode(g.tried>=300?'end':'dial')
+  if(g.fx>=(state==='miss'?1.16:1.75)){if(state!=='miss')g.shield=false;nextSet()}
  }
 }
 $('#start').onclick=()=>startDay();
@@ -235,25 +315,24 @@ $('#share').onclick=async()=>{
 main.oncontextmenu=e=>e.preventDefault();
 main.addEventListener('pointerdown',e=>{
  if(e.button!==0||modal())return;
- const d=e.target.closest('#dial');
- if(!d&&!e.target.closest('#ride')&&!(state==='ride'&&!e.target.closest('button')))return;
- if(d)dial(e.pointerId);else grab(e.pointerId,e.clientX);
+ if(!e.target.closest('#ride')&&!(state==='ride'&&!e.target.closest('button')))return;
+ grab(e.pointerId,e.clientX);
  try{e.target.setPointerCapture(e.pointerId)}catch{}
 });
 main.addEventListener('pointermove',e=>{if(steering===e.pointerId)steer(e.clientX)});
 for(const e of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(e,ev=>release(ev.pointerId));
-$('#dial').onclick=e=>{if(e.detail===0&&state==='dial'&&dialPress===null)call()};
 window.addEventListener('keydown',e=>{
  if(e.code==='Escape'&&!e.repeat)back();
- if(e.code==='Space'&&['dial','hello'].includes(state)&&!e.target.matches('header button')){
-  e.preventDefault();if(!e.repeat)dial('key')
+ if(['dial','hello'].includes(state)&&!e.repeat){
+  if(/^Digit[123]$/.test(e.code))pick(+e.code.slice(-1)-1,true);
+  else if(e.code==='ArrowDown'){e.preventDefault();pick(0,false)}
  }
  if(['ArrowRight','ArrowLeft'].includes(e.code)&&['mount','ride'].includes(state)){
   e.preventDefault();if(state==='mount')grab('keyboard');keys.add(e.code)
  }
 });
 window.addEventListener('keyup',e=>{
- if(e.code==='Space')release('key');
+
  keys.delete(e.code);if(!keys.size)release('keyboard')
 });
 function schedule(){if(!raf&&!document.hidden)raf=requestAnimationFrame(frame)}

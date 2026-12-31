@@ -5,7 +5,7 @@
 <title>Холодное родео · Боженька Аркада</title>
 <meta name="description" content="Триста звонков, один менеджер и бешеный телефонный бык. Сколько встреч ты назначишь?">
 <link rel="icon" href="../pad.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main data-mode="menu">
@@ -35,8 +35,14 @@
 <span id="best"></span>
 </section>
 <section id="calls" hidden>
-<span id="hint"></span>
-<button id="dial"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3H3Q1 3 2 7Q5 19 17 22Q21 23 21 21V17L16 14L13 16Q9 14 8 10L10 8L7 3Z"/></svg><span>Звонить</span></button>
+<div id="hint"></div>
+<div id="board" aria-label="Телефонные линии">
+<button class="port"><span>Линия 1</span><b></b></button>
+<button class="port"><span>Линия 2</span><b></b></button>
+<button class="port"><span>Линия 3</span><b></b></button>
+</div>
+<div id="clock"><div id="fuse"></div></div>
+<div id="subhint"></div>
 </section>
 <section id="ride" hidden>
 <div id="strength"><label for="grip">Хватка</label><meter min="0" max="1" value="1" id="grip"></meter><span id="time"></span></div>
@@ -57,5 +63,5 @@
 </section></div>
 </main>
 <script src="../haptics.js"></script><script src="base.js"></script><script src="music.js"></script>
-<script src="paint.js"></script><script src="game.js"></script>
+<script src="paint.js?v=2"></script><script src="game.js?v=2"></script>
 </body></html>
