@@ -173,9 +173,9 @@ function scene(t){
   const x=g.last%2?487:233,y=g.last>1?318:208;
   const dy=lowMotion?0:(now+0.58-g.flash)*20;
   local(g.last%2?555:165,y-87-dy,1,1,()=>{
-   rect(-48,-24,96,34,paper);label(g.points,0,1,23,g.bad?red:mint,'center',92)
+   rect(-48,-24,96,34,paper);label(g.points,0,1,23,g.lastLoss?red:mint,'center',92)
   });
-  if(g.bad&&g.miss)local(x,378,1,1,()=>{
+  if(g.miss)local(x,378,1,1,()=>{
    oval(0,0,32,8,paper,ink);oval(3,-2,11,7,gold,ink,2);
    draw('M-28 -10L-35 -19M29 -13L35 -23M-14 -14L-17 -28')
   })

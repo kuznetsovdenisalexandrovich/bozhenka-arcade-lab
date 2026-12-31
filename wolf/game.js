@@ -149,7 +149,7 @@ function result(e){
  const match=g.pos===e.lane;
  const refund=e.kind==='refund',life=e.kind==='life',golden=e.kind==='gold';
  const miss=!match&&!refund&&!life,bad=miss||match&&refund;
- g.last=e.lane;g.bad=bad;g.miss=miss;g.flash=g.time+Math.min(.58,(g.list[g.next]?.at-g.time||1)*.86);
+ g.last=e.lane;g.lastLoss=bad;g.bad=bad;g.miss=miss;g.flash=g.time+Math.min(.58,(g.list[g.next]?.at-g.time||1)*.86);
  if(bad){
   g.lives--;g.combo=0;g.pain=g.time+.48;
   if(miss)g.missed++;else g.refunds++;
