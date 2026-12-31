@@ -134,7 +134,7 @@ function telephone(t){
  for(let [a,b,v] of dots){const l=(b+v*t)%H;if(l<ground-32)rect((a+W-t*v*.24%W)%W,l,1,1,'#fff9')}
  for(let i=0;i<16;i++)rect(x+88+3*sin(i*.3+2*t),ground-41-i*2,2,1,'#fff6');
  c.save();c.translate(x,y);c.scale(k,k);
- const shake=state==='hello'?4:state==='dial'&&swipe?1.7:0;
+ const shake=state==='hello'?3:0;
  c.translate(shake*sin(39*t),0);oval(0,4,77,9,'#0d0e13aa');
  line([-50,-53,-80,-35,-82,-4,-74,8,-49,7,-46,-6],'#16151b',5);
  for(let i=0;i<13;i++)oval(-81+2*sin(3*i),-33+3*i,4,1,'#73777e');
@@ -147,7 +147,7 @@ function telephone(t){
  c.translate(0,-76-shake*abs(sin(t*28)));c.rotate(shake*.022*sin(21*t));
  receiver();c.restore();
  if(land){rect(W*.5,0,W*.5,H,'#02030855')}
- if(state==='hello'||swipe!==null){
+ if(state==='hello'){
   c.save();c.translate(x,y-93*k);c.scale(k,k);
   for(let d of [-1,1])for(let i=0;i<3;i++){
    const h=i*8+(t*22)%8;

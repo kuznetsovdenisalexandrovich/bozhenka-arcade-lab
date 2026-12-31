@@ -37,12 +37,10 @@ h1 strong:before{content:'РОДЕО';color:#fff7ac;position:absolute;inset:0;cl
 #sign{font:normal clamp(18px,5cqw,24px)/1.08 Tiny,monospace;letter-spacing:.025em}
 #line{font:normal clamp(28px,8cqw,42px)/1.04 Tiny,system-ui;text-wrap:balance;color:#fff8ad}
 main[data-mode=dial],main[data-mode=hello],main[data-mode=miss]{--ink:#f6fafc;--panel:#13171bf7;--rim:#ffffff70;--ghost:#d2d3d5}
-main.frost #score,main.frost #calls,main.frost header{filter:grayscale(1)}
+main.frost #score,main.frost header{filter:grayscale(1)}
 main.frost #line{color:#fff}
 #calls,#ride{display:grid;gap:15px;touch-action:none}
 #calls{margin:0 auto 2cqh;width:min(100%,385px)}
-#hint{font:normal clamp(18px,5.1cqw,24px)/1.08 Tiny,system-ui;text-shadow:0 2px 4px black;min-height:2.16em;display:grid;place-content:center;white-space:pre-line}
-main[data-mode=hello] #line{font-size:clamp(36px,12cqw,62px)}
 #ride{gap:12px}
 #strength,#pad{background:#160c35f0;border:1px solid #ffd7a692;border-radius:10px}
 #strength{display:flex;align-items:center;gap:12px;padding:8px 13px;font-size:clamp(19px,5cqw,23px);line-height:1}
@@ -92,7 +90,7 @@ p{margin:0;color:var(--ghost);white-space:pre-line}
  #ride{gap:10px}
  #strength{padding:6px 9px;font-size:16px}
  #pad{padding:14px 18px 8px}
- #guide,#hint{font-size:16px}
+ #guide{font-size:16px}
  #card{width:min(100%,495px);padding:14px;grid-template-columns:1fr 1fr;gap:15px 18px}
  #label,h2,p,#next{grid-column:1/-1}
  #card h2{font-size:27px}
@@ -123,7 +121,6 @@ main[data-mode=hello] #sign{color:#fff}
  #calls{margin-bottom:1cqh}
  #start{font-size:clamp(21px,4cqw,29px);min-height:48px;gap:12px;padding:8px}
  #ride{gap:14px}
- main[data-mode=hello] #line{font-size:34px}
  #readout{padding-top:0}
  #label{min-height:36px}
  #card{padding:10px 15px;gap:15px}
@@ -136,7 +133,6 @@ main[data-mode=hello] #sign{color:#fff}
  #sign{font-size:15px}
  #readout{gap:10px}
  #guide{font-size:14px}
- #hint{font-size:15px}
  #pad{padding-bottom:7px;gap:20px}
  #rail{height:20px}
  main{row-gap:12px}
@@ -157,42 +153,43 @@ main[data-mode=hello] #sign{color:#fff}
 main.frost #scene{filter:grayscale(1)}
 main.frost header{color:#f6fafc;--icon:#f6fafc;--panel:#13171bf7;--rim:#ffffff70}
 .light main.frost header button:focus-visible{outline-color:white}
-/* Three parallel lines */
-#calls{width:min(100%,500px);margin-bottom:1cqh;gap:12px}
-#calls #hint{display:block;min-height:0;font:normal clamp(17px,5.1cqw,26px)/1.1 Tiny,system-ui;color:white;text-shadow:0 2px 3px #000;white-space:normal}
-#board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;touch-action:none}
-.port{padding:10px 1px;display:grid;gap:10px;justify-content:stretch;align-content:center;min-height:clamp(78px,11cqh,110px);color:#fff;background:linear-gradient(#303238,#16181e);border:1px solid #83848b;box-shadow:inset 0 2px #ffffff42;cursor:grab;touch-action:none}
-.port span{font:normal clamp(15px,4cqw,20px)/1 Tiny,monospace;color:#c5c6cc}
-.port b{font:normal clamp(15px,4.55cqw,23px)/1.1 Tiny,monospace}
-.port:active,.port.picked{color:#111;background:#fff}
-.port:active span,.port.picked span{color:#353535}
-#clock{height:5px;border-radius:4px;background:#53545b}
-#fuse{height:100%;background:#fff;transform-origin:left center;border-radius:4px}
-#subhint{font:normal clamp(15px,4.6cqw,21px)/1.15 Tiny,system-ui;color:#e4e6eb;text-shadow:0 2px 2px #000}
-main[data-mode=hello] #line{font-size:clamp(24px,7cqw,40px)}
-main.frost #line{color:#fff}
+/* One button, same green target as the saddle. */
 main.frost #readout{text-shadow:0 2px 2px #000,0 0 6px #000}
+main.frost #line{font-size:clamp(34px,10cqw,54px)}
+main.frost #sign{color:#e1e2e8}
+main[data-mode=hello] #line{color:#6bffce}
+main[data-mode=miss] #line{color:#ffaaa6}
+#calls{width:min(100%,410px);margin:0 auto 1cqh;padding:22px 18px 19px;gap:19px;
+ border:1px solid #ffffff70;background:#0e1016f5;border-radius:12px}
+#signal{height:25px;border-radius:5px;margin:0 7px;position:relative;background:#474952;box-shadow:inset 0 3px #0006}
+#window,#needle{position:absolute;top:0;bottom:0}
+#window{background:repeating-linear-gradient(120deg,#11b391 0 8px,#109d82 8px 15px);border:3px solid #73ffd3;border-radius:4px}
+#needle{transform:translateX(-50%);top:-7px;bottom:-7px;background:#fffbdc;border:3px solid #21162b;border-radius:5px;width:16px;box-shadow:0 0 0 2px #ffcc42,0 0 8px #f17300}
+#hint{font:normal clamp(19px,5.7cqw,26px)/1.1 Tiny,system-ui;color:white}
+#talk{min-height:clamp(54px,8cqh,70px);font:normal clamp(24px,7cqw,34px)/1.05 Tiny,system-ui;
+ color:#dedfe6;background:linear-gradient(#42454d,#292c35);border:2px solid #777983;box-shadow:0 4px #15131d}
+#talk svg{width:24px;height:24px}
+main[data-mode=hello] #talk{color:#062729;background:linear-gradient(#91ffce,#27e7aa);border-color:#baffea;box-shadow:0 5px #0e836c,0 0 24px #31ffbb55}
+main[data-mode=hello] #talk:active{box-shadow:0 2px #0e836c}
 @container(height < 635px){
- #calls{margin:0 auto}
- .port{padding:8px 0;min-height:66px}
+ #calls{margin:0 auto;padding:20px 14px 15px;gap:20px}
  #ride #guide{font-size:16px}
+ #signal{height:20px}
+ main.frost #line{font-size:29px}
+ main.frost #sign{display:none}
 }
 @media (orientation:landscape) and (max-height:550px){
- #calls{gap:11px;width:100%}
- #calls #hint,#subhint{font-size:15px}
- .port b,.port span{font-size:15px}
- .port{min-height:64px}
- main.frost #line{font-size:20px}
+ #calls{width:100%;margin:0 auto;gap:20px;padding:20px 12px 12px}
+ #talk{font-size:21px;min-height:44px;padding:7px;gap:10px}
+ #talk svg{width:20px;height:20px}
+ #hint{font-size:17px}
+ main.frost #line{font-size:24px}
  main.frost #sign{display:none}
 }
 @media (orientation:landscape) and (max-height:370px){
- #calls #hint,#subhint,.port b,.port span{font-size:14px}
- #calls{gap:10px}
- #board{gap:11px}
- .port{padding:6px 0}
  #ride #guide{font-size:14px}
+ #signal{height:15px}
+ #calls{row-gap:15px;padding:19px 11px 11px}
+ #hint{font-size:15px;margin-top:4px}
+ main.frost #line{font-size:20px}
 }
-#board{container-type:inline-size}
-.port b{font-size:clamp(13px,5.55cqw,23px);overflow-wrap:anywhere;min-width:0}
-.port{grid-template-columns:minmax(0,1fr)}
-#calls #hint{line-height:1.15}

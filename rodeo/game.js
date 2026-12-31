@@ -1,6 +1,6 @@
 'use strict';
 let g,oldState,raf,stamp=0,painted=-500,flash=0,backApi;
-let swipe=null,steering=null,keys=new Set(),record=Number(read('record'))||0;
+let pressing=null,steering=null,keys=new Set(),record=Number(read('record'))||0;
 const moods=['Спокойный','Скептик','Торопыга','Секретарь','Закупщик','Директор','Невозмутимый','Собственник','Финансист','Самый занятой'];
 const strikes=['«Мне некогда!»','«Где взяли номер?»','«Дорого!»','«На почту!»','«Я на встрече!»','«У нас уже есть!»','«Я подумаю!»','«После праздников!»'];
 const deal=n=>n%10===1&&n!==11?'встреча':n%10>=2&&n%10<=4&&!(n>=12&&n<=14)?'встречи':'встреч';
@@ -8,23 +8,22 @@ const pauseable=()=>['dial','hello','ride','mount','win','fall','miss'].includes
 const modal=()=>state==='end'||state==='pause';
 function saveRun(){
  try{
-  if(!g||state==='menu')sessionStorage.removeItem('rodeo-v2');
-  else sessionStorage.setItem('rodeo-v2',JSON.stringify({g,mode:state==='pause'?oldState:state,date:Date.now()}))
+  if(!g||state==='menu')sessionStorage.removeItem('rodeo-v3');
+  else sessionStorage.setItem('rodeo-v3',JSON.stringify({g,mode:state==='pause'?oldState:state,date:Date.now()}))
  }catch{}
 }
 function restore(){
  try{
-  const v=JSON.parse(sessionStorage.getItem('rodeo-v2'));
-  if(v?.g?.schedule?.length===10&&Date.now()-v.date<86400000&&v.g.tried<=300)return v
+  const v=JSON.parse(sessionStorage.getItem('rodeo-v3'));
+  if(v?.g?.round>=1&&v.g.round<=10&&Date.now()-v.date<86400000&&v.g.tried<=300)return v
  }catch{}
 }
 function startDay(day=1){
- const schedule=Array.from({length:10},(_,i)=>3*(i===0?3+Math.floor(Math.random()*2):i===9?100:i*10+2+Math.floor(Math.random()*7)));
- g={day,schedule,combo:0,shield:false,tried:0,answers:0,wins:0,misses:0,elapsed:0,fx:0,pos:.5,target:.5,life:1,span:.38,secs:8};
+ g={day,round:0,shield:false,tried:0,answers:0,wins:0,misses:0,elapsed:0,fx:0,pos:.5,target:.5,life:1,span:.38,secs:8};
  wake();nextSet();pulse('select')
 }
 function unset(){
- keys.clear();cancelSwipe();steering=null;
+ keys.clear();pressing=null;steering=null;
 }
 function score(){
  $('#dialed').textContent=g.tried+'/300';
@@ -71,12 +70,12 @@ function mode(next){
  $('#shade').hidden=!modal();
  for(const el of main.children)if(el.id!=='shade')el.inert=modal();
  if(menu){
-  $('#best').textContent=record?'Рекорд за смену — '+record+' '+deal(record):'300 номеров за смену'
+  $('#best').textContent=record?'Рекорд за смену — '+record+' '+deal(record):'Назначь как можно больше встреч'
  }else if(ice){
-  drawPorts()
+  drawCall()
  }else if(ride){
-  headline('Клиент '+g.answers+'  /  '+moods[g.answers-1],next==='mount'?(g.elapsed?'Вернись в седло':'Удержись '+g.secs+' сек.'):'Держись!');
-  $('#guide').textContent=g.shield?'Веди за зелёным · Страховка':next==='mount'?'Веди за зелёной зоной':'Держись в зелёной зоне';
+  headline(next==='mount'&&!g.elapsed?'Удержи клиента '+g.secs+' сек.':'Клиент '+g.answers+'  /  '+moods[g.answers-1],next==='mount'?(g.elapsed?'Вернись в седло':g.shield?'Есть страховка!':'Назначь встречу!'):'Держись!');
+  $('#guide').textContent=next==='mount'?'Веди бегунок пальцем':g.shield?'В зелёной зоне · Страховка':'Держись в зелёной зоне';
   gauge()
  }else if(next==='win'||next==='fall'){
   headline(next==='win'?'«Хорошо, до встречи!»':'«Я вам перезвоню…»',next==='win'?'Встреча назначена!':'Клиент сорвался')
@@ -84,7 +83,7 @@ function mode(next){
   const end=state==='end';
   $('#heading').textContent=end?'База обзвонена':'На удержании';
   $('#label').textContent='СМЕНА '+g.day;
-  $('#summary').textContent='Звонки '+g.tried+' из 300 · Ответы '+g.answers+'\nВстречи '+g.wins+' · Сбросы '+g.misses+(end?'\nРекорд за смену — '+record:'');
+  $('#summary').textContent='Звонки '+g.tried+' из 300 · Ответы '+g.answers+'\nВстречи '+g.wins+' · Промахи '+g.misses+(end?'\nРекорд за смену — '+record:'');
   $('#next').textContent=end?'Новая смена':'Продолжить';
   $('#share').hidden=!end;
   $('#share').textContent='Поделиться';
@@ -106,96 +105,78 @@ function back(){
  else if(state==='end')mode('menu');
  else pause()
 }
-const ports=[...document.querySelectorAll('.port')];
-const voices=['«Алло!»','«Слушаю»','«Да?»','«Кто?»','«Да-да?»','«Это я»','«Привет!»'];
-const tones=['Занято','Гудки','Сброс','Нет сети','Факс','Отбой','Нет связи','Вне сети'];
 const sample=arr=>arr[Math.floor(Math.random()*arr.length)];
+// Each of ten calls on screen represents a batch of thirty cold contacts.
+// The dial moves into the pickup zone. Its first stop teaches the timing.
 function nextSet(){
- if(g.tried>=300){mode('end');return}
- g.tried+=3;g.fx=0;
- const talk=g.tried===g.schedule[g.answers];
- g.port=talk?Math.floor(Math.random()*3):-1;
- if(talk)g.answers++;
- let pool=tones.slice();
- g.cues=ports.map((p,i)=>i===g.port?sample(voices):pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
- g.limit=talk?Math.max(1.48,2.52-.122*g.answers):1.66;
- g.hold=g.tried===3;
- g.caption='';
- if(state==='dial'&&!talk){
-  unset();score();drawPorts();saveRun()
- }else mode(talk?'hello':'dial');
- if(talk){
-  pulse('alarm');
-  for(const d of [0,.19])for(const f of [440,480])fx(f,f,.14,.064,'sine',d)
- }else fx(385,319,.12,.028,'triangle')
+ if(g.round===10){mode('end');return}
+ g.round++;g.fx=0;g.shield=false;g.warn=0;
+ const n=g.round-1;
+ g.lesson=g.day===1&&!n;
+ g.wait=g.lesson?1.42:1.55+Math.random()*1.7;
+ g.width=g.lesson?.36:.32-.012*n;
+ g.start=g.lesson?.46:.34+Math.random()*.32;
+ g.limit=1.65-n*.09;
+ g.tried=(g.round-1)*30+1;
+ mode('dial');fx(425,425,.39,.042,'sine')
 }
-function drawPorts(){
- const fail=state==='miss',first=g.hold;
- headline('Смена '+g.day+'  /  Автодозвон',fail?g.caption:first?'Все молчат':g.port>=0?'Кто ответил?':g.shield?'Есть страховка':g.combo?'Серия '+g.combo+' из 3':'Лови голос');
- $('#hint').textContent=fail?'Следом ещё три номера':first?'Смахни любую линию вниз':g.port>=0?'Смахни голос вверх':'Голос — вверх, тишина — вниз';
- $('#subhint').textContent=first?'Так пропускают пустые звонки':fail?g.port<0?'Здесь никто не ответил':'Ответили на линии '+(g.port+1):g.shield?'Один рывок простится':'Три верных сброса дают страховку';
- ports.forEach((p,i)=>{
-  p.querySelector('b').textContent=g.cues[i];
-  p.classList.toggle('picked',fail&&i===g.port);
-  p.style.removeProperty('transform');
-  p.setAttribute('aria-label','Линия '+(i+1)+'. '+g.cues[i])
- });
- updateClock()
+function answer(){
+ g.tried=g.round*30;g.answers++;g.fx=0;
+ mode('hello');pulse('alarm');
+ for(const d of [0,.16])for(const f of [440,480])fx(f,f,.13,.057,'sine',d)
 }
-function updateClock(){
- $('#fuse').style.transform='scaleX('+(g.hold?1:clamp(1-g.fx/g.limit,0,1))+')'
+function drawCall(){
+ const ok=state==='hello',fail=state==='miss';
+ headline('Автодозвон  /  '+g.round+' из 10',fail?g.caption:ok?'«Алло!»':g.warn?'Ещё рано!':'Гудки…');
+ $('#hint').textContent=fail?(g.early?'Дождись «Алло!»':'Клиент положил трубку'):ok?'Нажми «Заговорить»':'Дождись «Алло!»';
+ $('#talk').disabled=fail;
+ $('#window').style.left=g.start*100+'%';
+ $('#window').style.width=g.width*100+'%';
+ callGauge()
 }
-function reject(reason){
- if(g.port>=0)g.misses++;
- g.combo=0;g.fx=0;g.caption=reason;
+function callGauge(){
+ const pos=state==='miss'?g.stopped:state==='dial'?g.start*g.fx/g.wait:
+  g.start+g.width*(g.lesson?.5:g.fx/g.limit);
+ $('#needle').style.left=pos*100+'%'
+}
+function miss(early){
+ g.early=early;g.misses++;
+ g.stopped=early?g.start*g.fx/g.wait:g.start+g.width+.055;
+ g.tried=g.round*30;g.fx=0;
+ g.caption=early?'Слишком рано!':'Не успел!';
  mode('miss');pulse('hurt');fx(260,90,.33,.06,'triangle')
 }
-function pick(index,up){
- if(!['dial','hello'].includes(state))return;
- if(up&&index===g.port&&g.port>=0){enterArena();return}
- if(g.port>=0){reject(up?'Не та линия':'Клиент сброшен');return}
- if(up){reject('Никто не ответил');return}
- if(!g.shield&&++g.combo===3){g.shield=true;g.combo=0;pulse('bonus');fx(680,1220,.18,.06,'sine')}
- else pulse('select');
- nextSet()
-}
-function cancelSwipe(){
- if(swipe)ports[swipe.index].style.removeProperty('transform');
- swipe=null
+function talk(){
+ if(state==='dial'){
+  if(!g.lesson){miss(true);return}
+  g.warn=.65;drawCall();pulse('select');return
+ }
+ if(state!=='hello')return;
+ g.shield=!g.lesson&&g.fx<=.38;
+ enterArena()
 }
 function release(id){
- if(swipe?.id===id)cancelSwipe();
+ if(pressing===id)pressing=null;
  if(steering===id)steering=null
 }
-function swipeMove(e){
- if(!swipe||swipe.id!==e.pointerId)return;
- const dy=e.clientY-swipe.y,dx=e.clientX-swipe.x;
- const p=ports[swipe.index];
- p.style.transform='translateY('+clamp(dy*.38,-24,14)+'px)';
- if(abs(dy)>=24&&abs(dy)>abs(dx)*.8){
-  const n=swipe.index;
-  cancelSwipe();pick(n,dy<0)
- }
-}
-for(const [i,p] of ports.entries()){
- p.addEventListener('pointerdown',e=>{
-  if(e.button!==0||swipe||!['dial','hello'].includes(state))return;
-  swipe={id:e.pointerId,x:e.clientX,y:e.clientY,index:i};
-  p.setPointerCapture(e.pointerId)
- });
- p.addEventListener('pointermove',swipeMove);
- p.addEventListener('pointerup',e=>{
-  if(swipe?.id!==e.pointerId)return;
-  swipeMove(e);
-  if(swipe)$('#hint').textContent=g.port>=0?'Проведи вверх по ответу':'Проведи по линии вниз';
- });
- p.addEventListener('keydown',e=>{
-  if(e.repeat){e.preventDefault();return}
-  if(!['ArrowUp','ArrowDown'].includes(e.code))return;
-  e.preventDefault();e.stopPropagation();pick(i,e.code==='ArrowUp')
- });
- p.onclick=e=>{if(e.detail===0&&e.isTrusted)pick(i,true)}
-}
+// Commit on release, only for a press that began during this same signal.
+const talkBtn=$('#talk');
+talkBtn.onpointerdown=e=>{
+ if(e.button!==0||!e.isPrimary||!['dial','hello'].includes(state))return;
+ pressing=e.pointerId;
+ talkBtn.setPointerCapture(e.pointerId)
+};
+talkBtn.onpointerup=e=>{
+ if(pressing!==e.pointerId)return;
+ pressing=null;
+ const r=talkBtn.getBoundingClientRect();
+ if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)talk()
+};
+talkBtn.onclick=e=>{if(e.detail===0&&e.isTrusted)talk()};
+talkBtn.onkeydown=e=>{
+ if(!['Space','Enter'].includes(e.code))return;
+ e.preventDefault();if(!e.repeat)talk()
+};
 // Each move begins exactly where the previous one ended. Short feints can
 // reverse mid-stride; full traversals get more time than a small sidestep.
 function move(){
@@ -243,7 +224,7 @@ function enterArena(){
  g.span=.338-Math.min(.132,n*.015);
  g.rate=.78+Math.min(.50,n*.058);
  g.beat=0;g.duration=0;g.wave=0;g.thrust=0;g.windup=0;g.grace=0;g.center=.5;g.staticFor=0;
- g.combo=0;flash=.72;move();
+ flash=.72;move();
  mode('mount');pulse('boss');fx(220,990,.26,.04,'triangle')
 }
 function grab(id,x){
@@ -266,13 +247,18 @@ function gauge(){
  $('#time').textContent=Math.max(0,g.secs-g.elapsed).toFixed(1).replace('.',',')+' с'
 }
 function play(dt){
- if(state==='dial'||state==='hello'){
-  if(g.hold)return;
-  g.fx+=dt;updateClock();
-  if(g.fx>=g.limit){
-   if(g.port>=0)reject('Не успел ответить');
-   else nextSet()
-  }
+ if(state==='dial'){
+  g.fx+=dt;
+  if(g.warn>0&&(g.warn-=dt)<=0){g.warn=0;drawCall()}
+  if(g.fx>=g.wait){answer();return}
+  const tried=(g.round-1)*30+1+Math.floor(29*g.fx/g.wait);
+  if(g.tried!==tried){g.tried=tried;$('#dialed').textContent=tried+'/300'}
+  callGauge()
+ }else if(state==='hello'){
+  if(g.lesson)return;
+  g.fx+=dt;
+  if(g.fx>=g.limit)miss(false);
+  else callGauge()
  }else if(state==='ride'){
   g.elapsed+=dt; buck(dt);
   if(keys.size)g.pos=clamp(g.pos+dt*1.04*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),0,1);
@@ -323,9 +309,8 @@ main.addEventListener('pointermove',e=>{if(steering===e.pointerId)steer(e.client
 for(const e of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(e,ev=>release(ev.pointerId));
 window.addEventListener('keydown',e=>{
  if(e.code==='Escape'&&!e.repeat)back();
- if(['dial','hello'].includes(state)&&!e.repeat){
-  if(/^Digit[123]$/.test(e.code))pick(+e.code.slice(-1)-1,true);
-  else if(e.code==='ArrowDown'){e.preventDefault();pick(0,false)}
+ if(['dial','hello'].includes(state)&&e.code==='Space'&&!e.target.closest('button')){
+  e.preventDefault();if(!e.repeat)talk()
  }
  if(['ArrowRight','ArrowLeft'].includes(e.code)&&['mount','ride'].includes(state)){
   e.preventDefault();if(state==='mount')grab('keyboard');keys.add(e.code)
