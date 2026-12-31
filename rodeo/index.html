@@ -5,7 +5,7 @@
 <title>Холодное родео · Боженька Аркада</title>
 <meta name="description" content="Триста звонков, один менеджер и бешеный телефонный бык. Сколько встреч ты назначишь?">
 <link rel="icon" href="../pad.png">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main data-mode="menu">
@@ -35,12 +35,9 @@
 <span id="best"></span>
 </section>
 <section id="calls" hidden>
-<div id="signal" aria-hidden="true"><div id="window"></div><div id="needle"></div></div>
+<div id="drive"><label for="energy">Мотивация</label><meter min="0" max="100" value="80" id="energy"></meter><span id="pct"></span></div>
+<button id="talk" aria-describedby="hint"><canvas id="lane" width="640" height="160" aria-hidden="true"></canvas></button>
 <div id="hint"></div>
-<button id="talk">
-<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 2c1 0 1.5.4 1.8 1.3L9 7c.2.7.1 1.4-.5 2l-1.6 1.6a15 15 0 0 0 6.5 6.5l1.6-1.6c.6-.6 1.3-.7 2-.5l3.7 1.2c.9.3 1.3.8 1.3 1.8v2.2c0 1.1-.9 2-2 2C10 22.2 1.8 14 1.8 4c0-1.1.9-2 2-2z"/></svg>
-<span>Заговорить</span>
-</button>
 </section>
 <section id="ride" hidden>
 <div id="strength"><label for="grip">Хватка</label><meter min="0" max="1" value="1" id="grip"></meter><span id="time"></span></div>
@@ -61,5 +58,5 @@
 </section></div>
 </main>
 <script src="../haptics.js"></script><script src="base.js"></script><script src="music.js"></script>
-<script src="paint.js?v=3"></script><script src="game.js?v=3"></script>
+<script src="paint.js?v=4"></script><script src="game.js?v=4"></script>
 </body></html>

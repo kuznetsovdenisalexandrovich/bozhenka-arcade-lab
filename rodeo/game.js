@@ -1,6 +1,6 @@
 'use strict';
 let g,oldState,raf,stamp=0,painted=-500,flash=0,backApi;
-let pressing=null,steering=null,keys=new Set(),record=Number(read('record'))||0;
+let steering=null,keys=new Set(),record=Number(read('record'))||0;
 const moods=['Спокойный','Скептик','Торопыга','Секретарь','Закупщик','Директор','Невозмутимый','Собственник','Финансист','Самый занятой'];
 const strikes=['«Мне некогда!»','«Где взяли номер?»','«Дорого!»','«На почту!»','«Я на встрече!»','«У нас уже есть!»','«Я подумаю!»','«После праздников!»'];
 const deal=n=>n%10===1&&n!==11?'встреча':n%10>=2&&n%10<=4&&!(n>=12&&n<=14)?'встречи':'встреч';
@@ -8,22 +8,22 @@ const pauseable=()=>['dial','hello','ride','mount','win','fall','miss'].includes
 const modal=()=>state==='end'||state==='pause';
 function saveRun(){
  try{
-  if(!g||state==='menu')sessionStorage.removeItem('rodeo-v3');
-  else sessionStorage.setItem('rodeo-v3',JSON.stringify({g,mode:state==='pause'?oldState:state,date:Date.now()}))
+  if(!g||state==='menu')sessionStorage.removeItem('rodeo-v4');
+  else sessionStorage.setItem('rodeo-v4',JSON.stringify({g,mode:state==='pause'?oldState:state,date:Date.now()}))
  }catch{}
 }
 function restore(){
  try{
-  const v=JSON.parse(sessionStorage.getItem('rodeo-v3'));
+  const v=JSON.parse(sessionStorage.getItem('rodeo-v4'));
   if(v?.g?.round>=1&&v.g.round<=10&&Date.now()-v.date<86400000&&v.g.tried<=300)return v
  }catch{}
 }
 function startDay(day=1){
- g={day,round:0,shield:false,tried:0,answers:0,wins:0,misses:0,elapsed:0,fx:0,pos:.5,target:.5,life:1,span:.38,secs:8};
+ g={day,energy:80,bonuses:0,round:0,shield:false,tried:0,answers:0,wins:0,misses:0,elapsed:0,fx:0,pos:.5,target:.5,life:1,span:.38,secs:8};
  wake();nextSet();pulse('select')
 }
 function unset(){
- keys.clear();pressing=null;steering=null;
+ keys.clear();steering=null;
 }
 function score(){
  $('#dialed').textContent=g.tried+'/300';
@@ -72,6 +72,7 @@ function mode(next){
  if(menu){
   $('#best').textContent=record?'Рекорд за смену — '+record+' '+deal(record):'Назначь как можно больше встреч'
  }else if(ice){
+  if(!g.energy&&next==='dial'){restBreak();return}
   drawCall()
  }else if(ride){
   headline(next==='mount'&&!g.elapsed?'Удержи клиента '+g.secs+' сек.':'Клиент '+g.answers+'  /  '+moods[g.answers-1],next==='mount'?(g.elapsed?'Вернись в седло':g.shield?'Есть страховка!':'Назначь встречу!'):'Держись!');
@@ -83,7 +84,7 @@ function mode(next){
   const end=state==='end';
   $('#heading').textContent=end?'База обзвонена':'На удержании';
   $('#label').textContent='СМЕНА '+g.day;
-  $('#summary').textContent='Звонки '+g.tried+' из 300 · Ответы '+g.answers+'\nВстречи '+g.wins+' · Промахи '+g.misses+(end?'\nРекорд за смену — '+record:'');
+  $('#summary').textContent='Звонки '+g.tried+' из 300 · Ответы '+g.answers+'\nВстречи '+g.wins+' · Промахи '+g.misses+'\nБонусы '+g.bonuses+(end?' · Рекорд '+record:'');
   $('#next').textContent=end?'Новая смена':'Продолжить';
   $('#share').hidden=!end;
   $('#share').textContent='Поделиться';
@@ -98,6 +99,9 @@ function pause(){
 }
 function resume(){
  if(state!=='pause')return;
+ if(oldState==='dial'&&!g.hold&&g.queue[0].at-g.clock<.45){
+  for(const note of g.queue)note.at+=.75
+ }
  wake();mode(oldState==='ride'?'mount':oldState)
 }
 function back(){
@@ -106,77 +110,124 @@ function back(){
  else pause()
 }
 const sample=arr=>arr[Math.floor(Math.random()*arr.length)];
-// Each of ten calls on screen represents a batch of thirty cold contacts.
-// The dial moves into the pickup zone. Its first stop teaches the timing.
+const rewards={
+ coffee:['Кофе',18],reel:['Рилсики',15],boss:['Шеф похвалил',21],pay:['Аванс',26]
+};
+const bonusOrder=Object.keys(rewards);
+// The office track repeats every two seconds. Notes are spaced by multiples
+// of one eighth note, with one full beat as the shortest possible interval.
 function nextSet(){
  if(g.round===10){mode('end');return}
- g.round++;g.fx=0;g.shield=false;g.warn=0;
- const n=g.round-1;
- g.lesson=g.day===1&&!n;
- g.wait=g.lesson?1.42:1.55+Math.random()*1.7;
- g.width=g.lesson?.36:.32-.012*n;
- g.start=g.lesson?.46:.34+Math.random()*.32;
- g.limit=1.65-n*.09;
- g.tried=(g.round-1)*30+1;
- mode('dial');fx(425,425,.39,.042,'sine')
+ g.round++;g.fx=0;g.shield=false;g.combo=0;g.index=0;
+ g.queue=[];g.clock=0;g.last=-1;g.hold=true;g.bonusWait=false;
+ g.firstCoffee=g.round===1&&g.day===1;
+ g.action='idle';g.effect=0;g.caption=g.round===1?'Начни обзвон':'Ещё 30 звонков';
+ g.speed=136+Math.min(50,(g.round-1)*5+(g.day-1)*3);
+ g.window=32/g.speed;
+ g.queue.push({at:0,kind:'call'});
+ fillQueue();
+ mode('dial')
 }
-function answer(){
- g.tried=g.round*30;g.answers++;g.fx=0;
- mode('hello');pulse('alarm');
- for(const d of [0,.16])for(const f of [440,480])fx(f,f,.13,.057,'sine',d)
+function fillQueue(){
+ while(g.queue.length<6){
+  const n=++g.index,first=g.round===1&&n<=3;
+  const gaps=g.round<=2?[1,1,.75]:g.round<=5?[1,.75,.75,.5]:[.5,.5,.75,1];
+  const delay=first?1:sample(gaps);
+  const bonus=n%4===2;
+  const kind=bonus?bonusOrder[(2*(g.round-1)+Math.floor(n/4))%4]:'call';
+  g.queue.push({kind,at:g.queue.at(-1).at+delay})
+ }
 }
 function drawCall(){
- const ok=state==='hello',fail=state==='miss';
- headline('Автодозвон  /  '+g.round+' из 10',fail?g.caption:ok?'«Алло!»':g.warn?'Ещё рано!':'Гудки…');
- $('#hint').textContent=fail?(g.early?'Дождись «Алло!»':'Клиент положил трубку'):ok?'Нажми «Заговорить»':'Дождись «Алло!»';
- $('#talk').disabled=fail;
- $('#window').style.left=g.start*100+'%';
- $('#window').style.width=g.width*100+'%';
- callGauge()
+ const ok=state==='hello',rest=state==='miss';
+ const label=rest?'Сил нет':ok?'Дозвонился!':g.bonusWait?'Лови бонус':g.combo>1?'Серия '+g.combo:'Холодные звонки';
+ headline(label,g.caption);
+ $('#hint').textContent=rest?'Тапни, чтобы выпить кофе':ok?'Готовься к родео':g.bonusWait?'Тапни, чтобы выпить кофе':g.hold?'Тапни по экрану':'Жми, когда значок в круге';
+ $('#talk').setAttribute('aria-label',$('#hint').textContent);
+ $('#energy').value=g.energy;
+ $('#energy').style.setProperty('--fill',g.energy<=25?'#ff5368':g.energy<=50?'#ffcf33':'#46ffcf');
+ $('#pct').textContent=g.energy+'%';
+ main.dataset.feedback=rest?'bad':ok?'good':g.action;
+ score()
 }
-function callGauge(){
- const pos=state==='miss'?g.stopped:state==='dial'?g.start*g.fx/g.wait:
-  g.start+g.width*(g.lesson?.5:g.fx/g.limit);
- $('#needle').style.left=pos*100+'%'
+function restBreak(){
+ g.fx=0;g.action='idle';g.effect=0;g.hold=true;g.bonusWait=false;g.combo=0;
+ g.caption='Перерыв';mode('miss');pulse('hurt')
 }
-function miss(early){
- g.early=early;g.misses++;
- g.stopped=early?g.start*g.fx/g.wait:g.start+g.width+.055;
- g.tried=g.round*30;g.fx=0;
- g.caption=early?'Слишком рано!':'Не успел!';
- mode('miss');pulse('hurt');fx(260,90,.33,.06,'triangle')
+function paceNotes(){
+ // Rejoin the soundtrack on the next beat after an untimed teaching stop.
+ const song=activeSong;
+ if(!song||song!==songs[0])return;
+ const t=song.player?song.player.currentTime:song.data?ac.currentTime-song.since+song.offset:0;
+ const shift=round(t*2)*.5-t;
+ for(const note of g.queue)note.at+=shift
 }
-function talk(){
- if(state==='dial'){
-  if(!g.lesson){miss(true);return}
-  g.warn=.65;drawCall();pulse('select');return
+function tapBeat(){
+ if(state==='miss'){
+  g.energy=55;g.caption='Кофе +55';g.action='coffee';g.effect=.85;
+  const wait=g.clock+1-g.queue[0].at;
+  for(const note of g.queue)note.at+=wait;
+  g.last=g.clock;g.hold=false;paceNotes();mode('dial');pulse('bonus');fx(510,950,.15);return
  }
- if(state!=='hello')return;
- g.shield=!g.lesson&&g.fx<=.38;
- enterArena()
+ if(state!=='dial')return;
+ const gap=g.clock-g.last;
+ g.last=g.clock;
+ if(gap<.24)return;
+ const note=g.queue[0],distance=abs(note.at-g.clock);
+ if(distance>g.window){
+  g.misses++;g.combo=0;g.energy=Math.max(0,g.energy-6);
+  g.action='bad';g.caption='Мимо!';g.effect=.38;
+  pulse('hurt');fx(220,120,.1,.036,'triangle');
+  if(!g.energy)restBreak();else drawCall();
+  return
+ }
+ if(note.kind==='coffee')g.firstCoffee=false;
+ const held=g.hold;
+ g.hold=false;g.bonusWait=false;
+ g.queue.shift();fillQueue();
+ if(held)paceNotes();
+ g.action=note.kind;g.effect=.7;g.combo++;
+ if(note.kind==='call'){
+  g.tried+=5;
+  g.energy=Math.max(0,g.energy-(g.round>=6?7:6));
+  g.caption=distance<.085&&!held?'Точно! +5':'Звонки +5';
+  pulse('hit');fx(520,780,.08,.04,'triangle');fx(940,810,.09,.032,'sine',.055);
+  if(g.tried===g.round*30){
+   g.answers++;g.shield=g.combo>=6;g.fx=0;g.caption='«Алло!»';
+   mode('hello');pulse('alarm');fx(425,425,.32,.052,'sine');return
+  }
+ }else{
+  const [name,value]=rewards[note.kind],gain=Math.min(100-g.energy,value);
+  g.energy+=gain;g.bonuses++;g.caption=name+' +'+gain;
+  pulse('bonus');fx(580,1260,.17,.052,'sine');fx(820,1400,.14,.03,'triangle',.1)
+ }
+ if(!g.energy)restBreak();else drawCall()
+}
+function advanceDial(dt){
+ if(g.hold)return;
+ g.clock+=dt;
+ const note=g.queue[0],late=g.clock-note.at;
+ if(g.firstCoffee&&note.kind==='coffee'&&late>=0){
+  g.firstCoffee=false;g.bonusWait=true;g.hold=true;g.clock=note.at;
+  g.caption='Кофе';g.action='idle';g.effect=0;g.last=-1;drawCall();return
+ }
+ if(late>g.window){
+  g.queue.shift();fillQueue();g.combo=0;g.misses++;
+  const phone=note.kind==='call';
+  g.energy=Math.max(0,g.energy-(phone?10:0));
+  g.action='bad';g.effect=.36;g.caption=phone?'Пропустил!':'Бонус уплыл';
+  pulse('hurt');fx(180,94,.12,.028,'triangle');
+  if(!g.energy)restBreak();else drawCall()
+ }
 }
 function release(id){
- if(pressing===id)pressing=null;
  if(steering===id)steering=null
 }
-// Commit on release, only for a press that began during this same signal.
-const talkBtn=$('#talk');
-talkBtn.onpointerdown=e=>{
- if(e.button!==0||!e.isPrimary||!['dial','hello'].includes(state))return;
- pressing=e.pointerId;
- talkBtn.setPointerCapture(e.pointerId)
-};
-talkBtn.onpointerup=e=>{
- if(pressing!==e.pointerId)return;
- pressing=null;
- const r=talkBtn.getBoundingClientRect();
- if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)talk()
-};
-talkBtn.onclick=e=>{if(e.detail===0&&e.isTrusted)talk()};
-talkBtn.onkeydown=e=>{
- if(!['Space','Enter'].includes(e.code))return;
- e.preventDefault();if(!e.repeat)talk()
-};
+main.addEventListener('pointerdown',e=>{
+ if(e.button!==0||!e.isPrimary||!['dial','miss'].includes(state)||e.target.closest('header,#shade'))return;
+ tapBeat()
+});
+$('#talk').onclick=e=>{if(e.detail===0&&e.isTrusted)tapBeat()};
 // Each move begins exactly where the previous one ended. Short feints can
 // reverse mid-stride; full traversals get more time than a small sidestep.
 function move(){
@@ -247,18 +298,13 @@ function gauge(){
  $('#time').textContent=Math.max(0,g.secs-g.elapsed).toFixed(1).replace('.',',')+' с'
 }
 function play(dt){
+ if(!g)return;
+ g.effect=Math.max(0,g.effect-dt);
  if(state==='dial'){
-  g.fx+=dt;
-  if(g.warn>0&&(g.warn-=dt)<=0){g.warn=0;drawCall()}
-  if(g.fx>=g.wait){answer();return}
-  const tried=(g.round-1)*30+1+Math.floor(29*g.fx/g.wait);
-  if(g.tried!==tried){g.tried=tried;$('#dialed').textContent=tried+'/300'}
-  callGauge()
+  advanceDial(dt)
  }else if(state==='hello'){
-  if(g.lesson)return;
   g.fx+=dt;
-  if(g.fx>=g.limit)miss(false);
-  else callGauge()
+  if(g.fx>=1.12)enterArena()
  }else if(state==='ride'){
   g.elapsed+=dt; buck(dt);
   if(keys.size)g.pos=clamp(g.pos+dt*1.04*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),0,1);
@@ -281,9 +327,9 @@ function play(dt){
    if(ok){flash=.32;fx(540,720,.16,.08,'triangle');fx(980,1320,.31,.06,'triangle',.13)}
    else fx(450,48,.48,.06,'triangle')
   }
- }else if(['win','fall','miss'].includes(state)){
+ }else if(['win','fall'].includes(state)){
   g.fx+=dt;
-  if(g.fx>=(state==='miss'?1.16:1.75)){if(state!=='miss')g.shield=false;nextSet()}
+  if(g.fx>=1.75)nextSet()
  }
 }
 $('#start').onclick=()=>startDay();
@@ -309,8 +355,8 @@ main.addEventListener('pointermove',e=>{if(steering===e.pointerId)steer(e.client
 for(const e of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(e,ev=>release(ev.pointerId));
 window.addEventListener('keydown',e=>{
  if(e.code==='Escape'&&!e.repeat)back();
- if(['dial','hello'].includes(state)&&e.code==='Space'&&!e.target.closest('button')){
-  e.preventDefault();if(!e.repeat)talk()
+ if(['dial','miss'].includes(state)&&['Space','Enter'].includes(e.code)&&!e.target.closest('header')){
+  e.preventDefault();if(!e.repeat)tapBeat()
  }
  if(['ArrowRight','ArrowLeft'].includes(e.code)&&['mount','ride'].includes(state)){
   e.preventDefault();if(state==='mount')grab('keyboard');keys.add(e.code)
@@ -326,7 +372,7 @@ function frame(now){
  const dt=stamp?clamp((now-stamp)*.001,0,.06):0;stamp=now;
  if(!modal()){
   play(dt);flash=Math.max(0,flash-dt*3.4);
-  if(now-painted>(state==='ride'?12:30)){paint(now);painted=now}
+  if(now-painted>(state==='ride'||state==='dial'&&!g.hold?12:30)){paint(now);painted=now}
   schedule()
  }
 }
