@@ -130,7 +130,7 @@ function cover(){
  const high=day?ink:gold;
  if(practice){
   box(17,H*.058-14,326,28,ink);
-  print('ТЕСТ '+level+' · '+zone().name.toUpperCase(),180,H*.058,18,gold,304)
+  print((bossPractice?'БОСС ':'ТЕСТ ')+level+' · '+zone().name.toUpperCase(),180,H*.058,18,gold,304)
  }else print('РЕКОРД  '+String(record).padStart(6,'0')+(rating?'   УР. '+rating:''),180,H*.058,18,high,310,'center',false);
  headline('ВТОРЖЕНИЕ',H*.143,Math.min(59,H*.092),304);
  headline('ВОЗРАЖЕНИЙ',H*.257,Math.min(57,H*.089),334,true);
@@ -429,7 +429,7 @@ function update(dt){
    const tandem=level+wave>=4&&++salvo%(level>=5?2:3)===0;
    if(other.length&&tandem)shoot(pick(other))
   }
-  attack=fireInterval()*(wave===4&&enemies[0].hp<=hpMax()/3?.79:1)
+  attack=nextAttack()
  }
  for(const s of shots){
   s.y-=dt*H*(s.hot?1.18:.98);s.x+=s.vx*dt;
@@ -440,7 +440,7 @@ function update(dt){
  enemies=enemies.filter(e=>e.hp>0);
  for(const b of bolts){
   if(b.sway)b.x+=b.sway*enemyDt*61*cos((b.y/H)*14);
-  if(b.accel)b.vy+=H*enemyDt*.16;
+  if(b.accel)b.vy+=H*enemyDt*.065;
   b.x+=b.vx*enemyDt;b.y+=b.vy*enemyDt;
   const r=b.kind==='heavy'?18:15;
   if(Math.abs(b.x-px)<r&&Math.abs(b.y-py())<r){b.y=H+30;hurt();if(finish)return}

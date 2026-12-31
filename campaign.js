@@ -1,6 +1,7 @@
 'use strict';
 const trial=Number(new URLSearchParams(location.search).get('test'));
 const practice=Number.isSafeInteger(trial)&&trial>0;
+const bossPractice=practice&&new URLSearchParams(location.search).get('boss')==='1';
 let level=practice?trial:1,land,prize='',rating=Number(read('level'))||0;
 const rank=()=>level-1;
 const difficulty=()=>rank()/(rank()+3.5);
@@ -10,7 +11,7 @@ const hpMax=()=>Math.round((36+2*rank())*1.30);
 const bossSpeed=()=>1.29+.79*difficulty();
 function changeLevel(n){
  level=n;prize='';land=landscape(n,Math.round(H/2));
- wave=0;enemies=[];drops=[];bits=[];words=[];rings=[];finish=null;
+ wave=bossPractice?3:0;enemies=[];drops=[];bits=[];words=[];rings=[];finish=null;
  shake=damage=transition=cool=guard=boost=0;px=target=180;
  lives=Math.max(3,lives);shield=false;destroyed=lifeFlash=slow=rapid=lootCount=0;nextWave()
 }
@@ -21,44 +22,44 @@ function incomingRow(row,i){
  if(level>2&&i===2)result[1]=[0,2,1,7,3,6,2,7][stage()];
  return result
 }
+// A wide volley always has a shorter answer. Aimed shots replace a lane.
+const bossPatterns=[
+ [[-49,49],[-100,0,100]],
+ [[-108,0,108],[-62,62]],
+ [[-90,-10,70],[-70,10,90],[-58,58]],
+ [[-110,-30,30,110],[-57,57],[-104,0,104],[-64,64]],
+ [[-90,0,90],[0],[-52,52],[-144,-72,0,72,144],[-60,60],[0]],
+ [[-140,-50,50,140],[-60,60],[-105,0,105],[-148,-74,0,74,148],[-66,66],[-91,0,91]],
+ [[-144,-48,48,144],[-100,0,100],[-64,64],[-140,-70,0,70,140],[-52,52],[-86,0,86]],
+ [[-142,-66,0,66,142],[-63,63],[-103,-32,32,103],[-98,0,98]]
+];
+const crossfire=[-144,-72,0,72,144];
 function bossVolley(e,dx,speed){
- const angry=e.hp<=hpMax()/3;
- const beat=pattern++;
- const fans=[
-  [[-49,49],[-100,0,100]],
-  [[-108,0,108],[-62,62]],
-  [[-90,-10,70],[-70,10,90]],
-  [[-110,-25,25,110],[-57,57]],
-  [[-90,0,90],[0],[-45,45]],
-  [[-140,-50,50,140],[-105,0,105]],
-  [[-144,-48,48,144],[-100,0,100]],
-  [[-142,-66,0,66,142],[-103,-32,32,103]]
- ][stage()];
- const fan=fans[beat%fans.length].slice();
- // Keep later bosses dangerous even when a gentler pattern returns.
- if(angry&&fan.length<4)fan.push(-161,161);
- if(level>=3&&fan.length<4)fan.push(beat%2?-139:139);
- if(level>=6&&fan.length<5)fan.push(beat%2?184:-184);
- // On subsequent circuits, the early boss patterns also get a crossfire.
- if(level>8||stage()===4){
-  const side=e.x<180?1:-1;
-  for(const extra of [72,-72,132,-132,204,-204]){
-   if(fan.length>=5)break;
-   if(fan.every(v=>Math.abs(v-extra*side)>32))fan.push(extra*side)
-  }
- }
- const scale=1+.44*difficulty();
- const aimed=level>=2&&beat%3===1;
- if(aimed&&!fan.includes(0))fan.push(0);
- const kind=['plasma','heavy','paper','plasma','heavy','plasma','paper','plasma'][stage()];
+ const s=stage(),beat=pattern++,angry=e.hp<=hpMax()/3;
+ const seq=bossPatterns[s];
+ let fan=seq[beat%seq.length];
+ if(level>8&&s<4)fan=beat%4===2?crossfire:beat%4===3?[-62,62]:fan;
+ // Never combine a wide fan with a charging beam.
+ if(strike&&!strike.fired&&fan.length>3)fan=[-64,64];
+ const kind=['plasma','heavy','paper','plasma','heavy','plasma','paper','plasma'][s];
+ const y=e.y+32,distance=py()-y,rate=difficulty();
+ // Preserve reaction time on short displays, including the final third.
+ const vy=Math.min(H*.42*(1+.11*rate)*(angry?1.04:1)*(kind==='heavy'?.94:1),
+                   (distance-(kind==='heavy'?18:15))/(1.02-.14*rate));
+ const aimed=fan.length===1||level>=2&&beat%3===1;
+ const scale=1+.12*rate;
  for(const d of fan){
-  const vy=speed*(angry?1.09:1)*(kind==='heavy'?.94:1);
-  const vx=aimed&&d===0?clamp((px-e.x)*vy/(py()-e.y-32),-368,368):dx+d*scale;
-  const b={x:e.x,y:e.y+32,vx,vy,kind};
-  if(stage()===3||stage()===7)b.sway=d<0?-1:1;
-  if(stage()===5&&beat%2===0)b.accel=true;
+  const vx=aimed&&d===0?clamp((px-e.x)*vy/distance,-310,310):dx+d*scale;
+  const b={x:e.x,y,vx,vy,kind};
+  if(s===3||s===7)b.sway=d<0?-1:1;
+  if(s===5&&beat%2===0)b.accel=true;
   bolts.push(b)
  }
+}
+function nextAttack(){
+ if(wave!==4)return fireInterval();
+ const angry=enemies[0].hp<=hpMax()/3;
+ return .98*(1-.23*difficulty())*(angry?.90:1)
 }
 function bossArt(x,y,s){
  const id=zone().hue,d=s/5;
