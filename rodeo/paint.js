@@ -163,19 +163,21 @@ function drawLane(t){
   const x=w/2,r=Math.min(w*.37,Math.max(18,h*.127)),y=h-r-9;
   const tone=['#61eaff','#ff87df','#b09aff'][lane];
   const lit=!g.relax&&active?.lane===lane&&abs(active.at-g.clock)<=g.window;
+  const danger=active?.lane===lane&&hazards[active.kind]&&!g.relax;
   const feedback=!g.relax&&g.trackHit===lane&&g.effect>(g.action==='bad'?.13:.42);
-  const color=lit?'#fff38b':feedback?(g.action==='bad'?'#ff5368':'#5cffc5'):tone;
+  const color=danger?'#ff5362':lit?'#fff38b':feedback?(g.action==='bad'?'#ff5368':'#5cffc5'):tone;
   c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,w,h);
   c.save();
   if(g.relax)c.globalAlpha=.55;
+  if(danger)rect(3,3,w-6,h-6,'#ed113f42');
   rect(x-1,4,2,y,tone+'40');
   for(let offset=16;offset<y-r-10;offset+=39){
    line([x-7,offset-3,x,offset+2,x+7,offset-3],tone+'7a',2)
   }
   if(lit||feedback)glow(x,y,r*1.65,color+'99');
   oval(x,y,r+2,r+2,'#0c102b');oval(x,y,r,r,color);
-  oval(x,y,r-3,r-3,lit?'#88401d':'#11132c');
-  if(lit){
+  oval(x,y,r-3,r-3,danger?'#63072d':lit?'#88401d':'#11132c');
+  if(lit&&!danger){
    for(const side of [-1,1])path([x+side*(r+3),y,x+side*(r+8),y-6,x+side*(r+8),y+6],color,null)
   }
   for(const note of notes){
@@ -188,6 +190,14 @@ function drawLane(t){
    if(cy< -r)break;
    const call=note.kind==='call';
    c.save();c.translate(x,cy);c.scale(r/29,r/29);
+   if(hazards[note.kind]){
+    // The silhouette and cross also distinguish hazards without colour.
+    path([0,-26,26,0,0,26,-26,0],'#ec113d','#ffcdba',2.4);
+    path([0,-20,20,0,0,20,-20,0],'#b0072e',null);
+    line([-8,-8,8,8],'#fff9e6',6);
+    line([8,-8,-8,8],'#fff9e6',6);
+    c.restore();continue
+   }
    oval(0,2,22,22,'#040c27');
    oval(0,0,21,21,call?'#a2fcff':'#fff893');
    oval(0,0,19,19,call?'#1374dc':'#8c316c');
@@ -232,7 +242,8 @@ function desk(t){
  const s=Math.min(bounds.w/204,bounds.h/161,1.32);
  const y=bounds.y+bounds.h*.54+s*48;
  const rest=state==='miss',busy=state==='hello';
- const boost=g.effect>0&&g.action!=='bad'&&g.action!=='call';
+ const boost=g.effect>0&&!!rewards[g.action];
+ const hurt=g.penalty>0&&g.effect>0;
  const low=1-g.energy/100;
  const action=boost?g.action:'';
  const sip=action==='coffee',reel=action==='reel',boss=action==='boss';
@@ -263,7 +274,10 @@ function desk(t){
  line([-20,1,-12,0,24,1,29,0],ink,4);
  for(const x of [-7,16]){
   oval(x,1,12,13,ink);oval(x,1,10,10,'#f3fcff');
-  if(rest||t%3.6<.11)line([x-6,3,x+5,3],ink,2);
+  if(hurt){
+   const d=x<0?-1:1;
+   line([x+5*d,-4,x-3*d,1,x+5*d,6],ink,2.4)
+  }else if(rest||t%3.6<.11)line([x-6,3,x+5,3],ink,2);
   else if(boost&&!sip&&!reel)star(x,1,7,'#ffac10');
   else{
    const h=7-low*3;
@@ -273,7 +287,7 @@ function desk(t){
   line([x-7,-14+low*4,x+5,-16+low*5],ink,2)
  }
  if(away)path([-2,15,15,15,8,21,3,21],'#ff728b',ink,1.6);
- else if(rest||low>.72)line([-2,19,5,16,14,18],ink,2);
+ else if(hurt||rest||low>.72)line([-2,19,5,16,14,18],ink,2);
  else if(busy||kick>.2)oval(6,17,6,4,ink);
  else line([-1,15,4,18,11,17,15,14],ink,2);
  if(low>.54)path([-21,-12,-26,-4,-23,0,-18,-2],'#68ecff','#386093',1);
@@ -316,6 +330,12 @@ function desk(t){
  rect(47,-22,4,3,'#51ffb2');star(73,-39,8,'#84bae5');
  if(action==='pay'){
   c.save();c.translate(61,-88+(1-kick)*10);c.scale(1.45,1.45);token(action);c.restore()
+ }
+ if(hurt){
+  c.save();c.translate(65,-85);c.rotate(-.16);
+  path([-22,-14,23,-14,23,12,-7,12,-17,21,-15,12,-22,12],'#f43350',ink);
+  for(const x of [-10,0,10]){rect(x-2,-9,4,10,'#fff');rect(x-2,4,4,3,'#fff')}
+  c.restore()
  }
  if(boost||busy)for(let i=0;i<4;i++)star(-77+i*11,-79-i%2*14,3+sin(t*8+i),'#ffe96b');
  c.restore();drawLane(t)

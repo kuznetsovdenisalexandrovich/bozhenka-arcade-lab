@@ -116,6 +116,25 @@ const rewards={
  coffee:['Кофе',18],reel:['Рилсики',15],boss:['Шеф похвалил',21],pay:['Аванс',26]
 };
 const bonusOrder=Object.keys(rewards);
+const hazards={
+ hate:['Хейт','Нарвался на хейт',15],
+ spam:['Спам','Спам в трубке',12],
+ complaint:['Жалоба','Клиент пожаловался',18]
+};
+const riskOrder=Object.keys(hazards);
+function resetPace(){
+ g.nextRisk=g.index+(g.round===1?4:sample([4,5,6]));
+ g.riskCount=0;g.ordinary=g.index;g.fraction=0;g.penalty=0;
+ updatePace()
+}
+function tempo(time){
+ // Later customers start a little faster. Limit the pace even on long runs.
+ return Math.min(1,.038*(g.round-1)+Math.min(.08,(g.day-1)*.025)+.62*Math.min(1,time/16))
+}
+function updatePace(){
+ g.speed=136+62*tempo(g.clock);
+ g.window=32/g.speed
+}
 // The office track repeats every two seconds. Notes are spaced by multiples
 // of one eighth note, with one full beat as the shortest possible interval.
 function nextSet(){
@@ -124,8 +143,7 @@ function nextSet(){
  g.relax=0;g.trackHit=-1;g.queue=[];g.clock=0;g.last=-1;g.hold=true;g.bonusWait=false;
  g.firstCoffee=g.round===1&&g.day===1;
  g.action='idle';g.effect=0;g.caption=g.round===1?'Начни обзвон':'Ещё 30 звонков';
- g.speed=136+Math.min(50,(g.round-1)*5+(g.day-1)*3);
- g.window=32/g.speed;
+ resetPace();
  g.queue.push({at:0,kind:'call',lane:g.round===1?1:sample([0,1,2])});
  fillQueue();
  mode('dial')
@@ -136,30 +154,48 @@ function nextLane(prev){
 function fillQueue(){
  while(g.queue.length<6){
   const n=++g.index,first=g.round===1&&n<=3;
-  const gaps=g.round<=2?[1,1,.75]:g.round<=5?[1,.75,.75,.5]:[.5,.5,.75,1];
-  const prev=g.queue.at(-1);
-  const delay=first||['boss','reel'].includes(prev.kind)?1:sample(gaps);
-  const bonus=n%4===2;
-  const kind=bonus?bonusOrder[(2*(g.round-1)+Math.floor(n/4))%4]:'call';
+  const prev=g.queue.at(-1),risk=n===g.nextRisk;
+  let kind;
+  if(risk){
+   kind=riskOrder[(g.riskCount+g.round-1)%riskOrder.length];
+   g.riskCount++;
+   g.nextRisk+=sample(g.round<5?[6,7,8]:[5,6,7])
+  }else{
+   const i=++g.ordinary;
+   kind=i%5===2?bonusOrder[(2*(g.round-1)+Math.floor(i/5))%4]:'call'
+  }
+  // Quantize the shortening interval to the beat, keeping its fractional
+  // remainder so that the average spacing changes smoothly.
+  const pace=tempo(prev.at);
+  let delay;
+  if(first||['boss','reel'].includes(prev.kind))delay=1;
+  else if(risk||hazards[prev.kind])delay=pace<.45?1:.75;
+  else{
+   const units=4-2*pace+g.fraction;
+   const beats=clamp(round(units),2,4);
+   g.fraction=units-beats;
+   delay=beats*.25
+  }
   const lane=first&&n<3?[1,0,2][n]:nextLane(prev.lane);
   g.queue.push({kind,lane,at:prev.at+delay})
  }
 }
 function drawCall(){
  const ok=state==='hello',rest=state==='miss';
- const label=g.relax?'Перерыв':rest?'Сил нет':ok?'Дозвонился!':g.bonusWait?'Лови бонус':g.combo>1?'Серия '+g.combo:'Холодные звонки';
- headline(label,g.caption);
- $('#hint').textContent=g.relax?'Отдых · '+Math.ceil(g.relax)+' сек.':rest||g.bonusWait?'Нажми на кофе':ok?'Готовься к родео':g.hold?'Нажми на трубку в круге':'Жми, когда значок в круге';
+ const danger=state==='dial'&&!g.relax&&hazards[g.queue[0].kind];
+ const label=danger?danger[0]:g.penalty?'Минус '+g.penalty+' мотивации':g.relax?'Перерыв':rest?'Сил нет':ok?'Дозвонился!':g.bonusWait?'Лови бонус':g.combo>1?'Серия '+g.combo:'Холодные звонки';
+ headline(label,danger?'Не нажимай!':g.caption);
+ $('#hint').textContent=danger?'Пропусти ромб с крестом':g.relax?'Отдых · '+Math.ceil(g.relax)+' сек.':rest||g.bonusWait?'Нажми на кофе':ok?'Готовься к родео':g.hold?'Нажми на трубку в круге':'Жми, когда значок в круге';
  for(const track of tracks)track.setAttribute('aria-disabled',String(!!g.relax||ok));
  $('#energy').value=g.energy;
  $('#energy').style.setProperty('--fill',g.energy<=25?'#ff5368':g.energy<=50?'#ffcf33':'#46ffcf');
  $('#pct').textContent=g.energy+'%';
- main.dataset.feedback=rest?'bad':ok?'good':g.action;
+ main.dataset.feedback=rest||danger?'bad':ok?'good':g.action;
  score()
 }
 function restBreak(){
  g.fx=0;g.action='idle';g.effect=0;g.hold=true;g.bonusWait=false;g.combo=0;
- g.caption='Перерыв';mode('miss');pulse('hurt')
+ g.penalty=0;g.caption='Перерыв';mode('miss');pulse('hurt')
 }
 function paceNotes(){
  // Rejoin the soundtrack on the next beat after an untimed teaching stop.
@@ -184,7 +220,16 @@ function tapBeat(lane){
  const gap=g.clock-g.last;
  g.last=g.clock;
  if(gap<.24)return;
- g.trackHit=lane;
+ g.trackHit=lane;g.penalty=0;
+ const risk=hazards[note.kind];
+ if(risk&&lane===note.lane&&distance<=g.window){
+  g.queue.shift();fillQueue();
+  g.misses++;g.combo=0;g.penalty=Math.min(g.energy,risk[2]);g.energy-=g.penalty;
+  g.action='bad';g.caption=risk[1];g.effect=.66;
+  pulse('hurt');fx(240,75,.22,.06,'triangle');
+  if(!g.energy)restBreak();else drawCall();
+  return
+ }
  if(distance>g.window||note.lane!==lane){
   const wrong=distance<=g.window;
   if(wrong){g.queue.shift();fillQueue()}
@@ -201,9 +246,11 @@ function tapBeat(lane){
  if(held)paceNotes();
  g.action=note.kind;g.effect=.7;g.combo++;
  if(note.kind==='call'){
-  g.tried+=5;
-  g.energy=Math.max(0,g.energy-(g.round>=6?7:6));
-  g.caption=distance<.085&&!held?'Точно! +5':'Звонки +5';
+  // A restored five-call save can have an odd number of calls left.
+  const count=Math.min(2,g.round*30-g.tried);
+  g.tried+=count;
+  g.energy=Math.max(0,g.energy-(g.round>=6?5:4));
+  g.caption=(distance<.085&&!held?'Точно! +':'Звонки +')+count;
   pulse('hit');fx(520,780,.08,.04,'triangle');fx(940,810,.09,.032,'sine',.055);
   if(g.tried===g.round*30){
    g.answers++;g.shield=g.combo>=6;g.fx=0;g.caption='«Алло!»';
@@ -232,14 +279,19 @@ function advanceDial(dt){
   if(!remaining)return;
   dt=remaining
  }
- g.clock+=dt;
+ g.clock+=dt;updatePace();
  const note=g.queue[0],late=g.clock-note.at;
  if(g.firstCoffee&&note.kind==='coffee'&&late>=0){
   g.firstCoffee=false;g.bonusWait=true;g.hold=true;g.clock=note.at;
   g.caption='Кофе';g.action='idle';g.effect=0;g.last=-1;drawCall();return
  }
  if(late>g.window){
-  g.queue.shift();fillQueue();g.combo=0;g.misses++;
+  g.queue.shift();fillQueue();g.penalty=0;
+  if(hazards[note.kind]){
+   g.caption='Уклонился!';g.action='safe';g.effect=.36;
+   g.trackHit=-1;drawCall();return
+  }
+  g.combo=0;g.misses++;
   g.trackHit=note.lane;
   const phone=note.kind==='call';
   g.energy=Math.max(0,g.energy-(phone?10:0));
@@ -431,6 +483,7 @@ if(restored){
   g.relax=0;g.trackHit=-1;
   g.queue.forEach((note,i)=>note.lane=i?nextLane(g.queue[i-1].lane):1)
  }
+ if(g.nextRisk===undefined)resetPace();
  mode(restored.mode);
  if(state!=='end')pause()
 }else mode('menu');
