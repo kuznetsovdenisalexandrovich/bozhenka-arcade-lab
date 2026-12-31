@@ -3,9 +3,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#090a0d">
 <title>Холодные звонки · Боженька Аркада</title>
-<meta name="description" content="Проведи сигнал через ночной город. Сколько клиентов возьмут трубку до рассвета?">
+<meta name="description" content="Продай уборку снега. Дозвонись до клиентов и договорись о встречах.">
 <link rel="icon" href="../pad.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main data-mode="menu">
@@ -35,8 +35,10 @@
 <section id="card" role="dialog" aria-modal="true" aria-labelledby="heading">
 <button id="close" aria-label="Закрыть" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
 <div class="brand" id="label"></div>
-<h2 id="heading"></h2>
+<h2 id="heading" tabindex="-1"></h2>
 <p id="summary"></p>
+<button id="answerA" hidden></button>
+<button id="answerB" hidden></button>
 <button class="primary" id="next"></button>
 <button id="share" hidden>Поделиться</button>
 <button id="homeBtn">В меню</button>
@@ -44,5 +46,5 @@
 </div>
 </main>
 <script src="../haptics.js"></script>
-<script src="base.js"></script><script src="sound.js"></script><script src="city.js"></script><script src="flight.js"></script><script src="game.js"></script>
+<script src="base.js"></script><script src="sound.js"></script><script src="city.js"></script><script src="flight.js?v=2"></script><script src="calls.js?v=2"></script><script src="game.js?v=2"></script>
 </body></html>

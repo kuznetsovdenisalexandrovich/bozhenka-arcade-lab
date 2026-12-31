@@ -2,17 +2,23 @@
 // Positions are fractions of the lane. The same course and steering work on every screen.
 const ctx=field.getContext('2d'),X=.205;
 let g,W,H,unit,held=false;
-const quotes=['«Алло? А откуда у вас мой номер?»','«Я на совещании. Уже три года».','«Это вы мне вчера не звонили?»','«Скиньте в мессенджер. Я промолчу».','«Я за рулём. Дивана».','«А можно с вами не созвониться?»','«Мне удобно через две зимы».','«У нас уже есть свой снег».','«Оставайтесь на линии. До весны».','«Это автоответчик. Но я подумаю».','«Перезвоните, когда я разбогатею».','«Ваше предложение меня согрело».'];
+const quotes=['«Мы сами. У нас две лопаты».','«Это вы нам снег подбросили?»','«Снег? Вам в отдел осадков».','«Занято. Я откапываю машину».','«Мы уже наняли дворника».','«Скиньте прайс. Прямо в сугроб».','«Нет, нам бы наоборот. Мы каток».','«Бюджет на уборку заморозили».','«Может, весной?»','«Нас уже чистит конкурент».','«Это квартира, а не склад».','«Снег не наш, это с крыши».','«У нас всё по тендеру».','«Директор уехал в тёплые края».','«Я на лыжах. Мне нормально».','«Уже убрали. Правда, на соседний двор».','«Нет, спасибо. Мы на удалёнке».','«Снег? У нас он по документам убран».','«Звоните летом, обсудим».','«Вы вчера звонили на этот номер».'];
 const districts=['Окраина','Спальный район','Вокзал','Деловой центр','Набережная','Северный порт'];
 function district(n){return districts[(n-1)%districts.length]}
 function newShift(level=1){
  const n=level-1;
- g={level,life:n?g.life:3,total:n?g.total:0,shield:n&&g.shield,combo:n?g.combo:0,hits:0,goal:5+Math.min(5,n),player:.53,vy:0,
+ g={level,life:n?g.life:3,total:n?g.total:0,shield:n&&g.shield,combo:n?g.combo:0,hits:0,goal:24+Math.min(20,4*n),dialed:0,meetings:0,booked:n?g.booked:0,call:null,
+ pool:n?g.pool:Array.from(leads.keys()),player:.53,vy:0,
  time:0,speed:.308+.258*(1-Math.exp(-n*.18)),gap:.535-.322*(1-Math.exp(-n*.215)),
  gates:[],tail:[],stars:[],id:0,shake:0,flash:0,wait:0,reply:'',timeout:0,history:0};
+ if(!n)for(let i=g.pool.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [g.pool[i],g.pool[j]]=[g.pool[j],g.pool[i]]
+ }
  for(let i=0;i<3;i++)addGate();
 }
 function addGate(){
+ if(g.id>=g.goal)return;
  const last=g.gates.at(-1),first=g.id===0;
  let y=first?.375:.255+Math.random()*.49;
  if(last){
@@ -26,14 +32,29 @@ function addGate(){
 }
 function report(words,time=1.6){g.reply=words;g.timeout=time;$('#reply').textContent=words}
 function hud(){
- $('#level').textContent='Смена '+g.level;
- $('#score').textContent=g.hits+' / '+g.goal;
+ $('#level').textContent='Звонки '+g.dialed+'/'+g.goal;
+ $('#hud').style.setProperty('--filled',(100*g.dialed/g.goal)+'%');
+ $('#score').textContent='Встречи '+g.meetings;
  $('#lives').innerHTML=Array.from({length:3},(_,i)=>'<svg viewBox="0 0 11 10" aria-hidden="true" fill="currentColor" opacity="'+(i<g.life?1:.21)+'"><path d="M1 1h1V0h2v1h1v1h1V1h1V0h2v1h1v1h1v3h-1v1H9v1H8v1H7v1H6v1H5V9H4V8H3V7H2V6H1V5H0V2h1Z"/></svg>').join('');
  $('#lives').setAttribute('aria-label','Жизни '+g.life+' из 3');
 }
 function shards(x,y,n){
  for(let i=0;i<n&&!reduced;i++)
   g.stars.push({x,y,vx:Math.random()*.52-.31,vy:Math.random()*.46-.23,l:Math.random()*.34+.15})
+}
+function countdown(){
+ const n=g.goal-g.dialed;
+ report('До конца смены '+(n===1?'один звонок':n+' звонка'),2.1)
+}
+function closeNumber(a){
+ if(a.closed)return;
+ a.closed=true;g.dialed++;
+ hud();
+ if(!g.life){g.wait=.55;return}
+ // Stop the course while a prospect is speaking. A conversation is never timed.
+ if(a.got&&g.hits%6===2){openCall();return}
+ if(g.dialed===g.goal){report('Последний номер набран. Подводим итоги…');g.wait=1.15}
+ else if(g.goal-g.dialed<=3)countdown()
 }
 function collect(a){
  a.got=true;g.hits++;g.combo++;g.total++;
@@ -45,8 +66,7 @@ function collect(a){
   g.shield=true;g.combo=0;report('Три подряд! Защита от удара.',2);
   fx(1500,1980,.27,.05,'sine',.16)
  }else report(quotes[(g.total-1)%quotes.length]);
- hud();
- if(g.hits>=g.goal)g.wait=.48;
+ closeNumber(a);
 }
 function crash(a){
  a.hit=true;g.combo=0;g.shake=.23;g.flash=.23;
@@ -54,7 +74,8 @@ function crash(a){
  fx(185,42,.35,.1,'triangle');fx(113,64,.28,.05,'sawtooth',.08);
  if(g.shield){g.shield=false;pulse('shield');report('Защита сработала. Линия цела.')}
  else{g.life--;pulse('hurt');report('Связь оборвалась. Жизнь −1');hud()}
- if(!g.life){g.wait=.38;return}
+ closeNumber(a);
+ if(!g.life)return
  // Broken ice no longer has a hitbox. Guide the signal just inside the gap.
  g.player=clamp(g.player,a.y-g.gap*.42,a.y+g.gap*.42);g.vy=0
 }
@@ -66,9 +87,9 @@ function step(dt){
  if(g.wait>0){g.wait-=dt;if(g.wait<=0)finish();return}
  if(g.timeout>0){
   g.timeout-=dt;
-  if(g.timeout<=0)report(g.shield?'Защита активна':district(g.level)+'   /   '+g.total+' на связи',0)
+  if(g.timeout<=0)report(g.shield?'Защита активна':'Смена '+g.level+'   /   Ответили '+g.hits,0)
  }
- const sp=g.speed+.025*g.hits/g.goal,dx=sp*dt;
+ const sp=g.speed+.025*g.dialed/g.goal,dx=sp*dt;
  const steer=.46+(sp-.308)*.95;
  g.vy+=((held?-steer:steer)-g.vy)*(1-Math.exp(-12*dt));
  g.player=clamp(g.player+dt*g.vy,.022,.978);
@@ -79,16 +100,16 @@ function step(dt){
  for(const a of g.gates){
   a.x-=dx;
   if(a.moving)a.y=a.base+Math.min(.091,.027+g.level*.009)*Math.sin(g.time*(2.18+Math.min(1.48,g.level*.135))+a.id);
-  if(a.hit||a.passed)continue;
+  if(a.closed||a.hit||a.passed)continue;
   const u=Math.abs(a.x-X),v=Math.abs(a.y-g.player);
   if(u<.04&&v>g.gap/2-.009){crash(a);if(g.wait)return;continue}
-  if(!a.got&&Math.hypot(u/.062,v/.089)<1){collect(a);if(g.wait)return}
+  if(!a.got&&Math.hypot(u/.062,v/.089)<1){collect(a);if(g.wait||g.call)return}
   if(a.x<X-.063){
    a.passed=true;
-   if(!a.got){g.combo=0;report('Не взял трубку. Лови следующую.',1)}
+   g.combo=0;report('Длинные гудки. Не ответили.',1);fx(410,410,.28,.036,'sine');closeNumber(a);if(g.wait)return
   }
  }
- if(g.gates[0].x<-.12){g.gates.shift();addGate()}
+ if(g.gates[0]?.x<-.12){g.gates.shift();addGate()}
 }
 function sizeLane(){
  const d=Math.min(2,window.devicePixelRatio||1);
