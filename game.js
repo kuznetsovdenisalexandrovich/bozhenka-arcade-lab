@@ -190,6 +190,7 @@ function addRow(y=106){
  left--;
 }
 function mode(s){
+ globalThis.ArcadeHaptics?.stop();
  state=s;drag=null;keys.clear();syncTrack();
  const result=['win','lose','passed','ended'].includes(s);
  document.body.classList.toggle('playing',s==='run');
@@ -200,6 +201,8 @@ function mode(s){
  $('#share').hidden=!result&&s!=='pause';
  $('#share').textContent=s==='pause'?'Закончить игру':'Поделиться';
  prepareResult(result);
+ if(s==='passed'||s==='win')globalThis.ArcadeHaptics?.pulse('win');
+ if(s==='lose')globalThis.ArcadeHaptics?.pulse('loss');
 }
 function play(){
  if(sharing)return;
@@ -256,9 +259,11 @@ function finale(win,x,y){
 function hurt(){
  if(guard>0||finish)return;
  if(shield){
+  globalThis.ArcadeHaptics?.pulse('shield');
   shield=false;guard=.82;boom(px,py(),cyan,1.25);fx(830,230,.18,.04);
   say('ЩИТ РАЗБИТ',px,py()-42,cyan);return
  }
+ globalThis.ArcadeHaptics?.pulse('hurt');
  guard=1.48;damage=.4;streak=0;lives--;
  boom(px,py(),pink,1.8);
  fx(185,32,.34,.075,'sawtooth');
@@ -283,6 +288,7 @@ function shoot(e){
  fx(315,121,.12,.02,'triangle')
 }
 function hit(e,s){
+ globalThis.ArcadeHaptics?.pulse('hit');
  e.flash=.095;
  if(e.id===6&&!e.cloned){
   e.pair=e.cloned=true;
@@ -381,9 +387,11 @@ function animate(dt){
 }
 function update(dt){
  animate(dt);
+ globalThis.ArcadeHaptics?.danger(!finish&&lives===1&&!shield&&guard<=0&&banner<=0&&transition<=0 ? .35 : 0);
  if(finish){
   finish.ttl-=dt;
   if(finish.win&&finish.stage<5&&finish.ttl<1.17-finish.stage*.16){
+   if(finish.stage%2===0)globalThis.ArcadeHaptics?.pulse('boss');
    finish.stage++;boom(finish.x+rand()*92-46,finish.y+rand()*52-26,finish.stage%2?gold:pink,1.6);
    fx(180,48,.21,.045,'sawtooth')
   }

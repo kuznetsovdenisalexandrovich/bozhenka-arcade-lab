@@ -54,6 +54,7 @@ function selectBonus(i){
 }
 options.forEach((b,i)=>b.onclick=()=>{
  if(state!=='level')return;
+ if(g.choice!==i)globalThis.ArcadeHaptics?.pulse('select');
  selectBonus(i);checkpoint();fx(610,900,.09);
 });
 function offer(stage){
@@ -68,6 +69,7 @@ function offer(stage){
 }
 function resetInput(){keys.clear();pointer=null;target=null;acc=0}
 function change(next){
+ globalThis.ArcadeHaptics?.stop();
  state=next;document.body.dataset.state=state;
  if(next==='menu'||next==='over')clearCheckpoint();
  document.body.classList.toggle('playing',state==='run'||state==='dying');
@@ -216,6 +218,7 @@ function event(e){
  let {what:k,x,y}=e;
  const hit=['move','shrink','promise','firm','split','big','piece','hop'].includes(k);
  if(k==='death'){
+  globalThis.ArcadeHaptics?.pulse('loss');
   newBest=newBest||g.score>record;
   if(g.score>record){record=g.score;save('best',record)}
   count('lossLevel.'+g.level);count('gamesOver');
@@ -234,10 +237,12 @@ function event(e){
   count('cleared.'+g.level);spark(x,y,'#ffe139',42,1.6);
   fx(520,540,.15);fx(660,680,.12,.033,'square',.1);fx(820,1040,.3,.03,'square',.21);
   if(g.score>record){record=g.score;save('best',record);newBest=true}
-  change('level');
+  change('level');globalThis.ArcadeHaptics?.pulse('win');
   return;
  }
+ const feedback=globalThis.ArcadeHaptics;
  if(hit){
+  feedback?.pulse(k==='big'?'boost':k==='promise'||k==='split'||k==='piece'?'break':'land');
   spark(x,y,k==='promise'?'#ff516b':'#7efcff',k==='promise'?19:7);
   fx(225+Math.min(15,g.streak)*19,k==='big'?1340:520+Math.min(g.streak,14)*19,k==='big' ? .29:.1,.046,'triangle');
   if(k==='promise'||k==='split'){fx(175,63,.15,.025,'sawtooth');rumble=reduced?0:2.5}
@@ -245,9 +250,9 @@ function event(e){
  }else if(k==='coin'){
   fx(940,1220,.075,.026);fx(1530,1540,.07,.017,'square',.06);spark(x,y,'#ffdf55',8,.55);
  }else if(k==='rival'){
-  spark(x,y,'#ff4964',20);fx(400,95,.24,.036,'sawtooth');count('rivalHit');rumble=reduced?0:3;
+  feedback?.pulse('alarm');spark(x,y,'#ff4964',20);fx(400,95,.24,.036,'sawtooth');count('rivalHit');rumble=reduced?0:3;
  }else{
-  spark(x,y,'#8effe3',22);fx(470,1530,.28,.036);count('bonus.'+k);
+  feedback?.pulse(k==='rescue'?'shield':'bonus');spark(x,y,'#8effe3',22);fx(470,1530,.28,.036);count('bonus.'+k);
  }
  if(e.value){
   progressFlash=.15;
@@ -275,6 +280,12 @@ function step(dt){
    g.events.length=0;
    if(state==='level')checkpoint();
   }
+ }
+ if(state==='run'&&!ready){
+  // Measure from the last safe landing too, so the pulse builds over repeated jumps.
+  const clearance=Math.min(g.peak,g.y)-g.lava;
+  const danger=g.ice||g.shield||g.age<1?0:(112-clearance)/105;
+  globalThis.ArcadeHaptics?.danger(danger);
  }
  if(state==='dying'&&t-deathAt>.68)change('over');
  if(state!=='run'&&state!=='dying')return;

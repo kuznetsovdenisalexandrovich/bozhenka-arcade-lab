@@ -157,6 +157,7 @@ function drop(e,boss=false){
  drops.push({x:clamp(e.x,17,343),y:e.y,kind})
 }
 function collect(d){
+ globalThis.ArcadeHaptics?.pulse('bonus');
  let kind=d.kind;
  if(kind==='shield'&&shield)kind='triple';
  switch(kind){
