@@ -36,7 +36,7 @@ function size(){
   const pad=(tg?.safeAreaInset?.[side]||0)+(tg?.contentSafeAreaInset?.[side]||0);
   main.style.setProperty('--'+side[0].toUpperCase(),pad+'px')
  }
- stage();paint(performance.now())
+ stage();if(winter)sizeTracks();paint(performance.now())
 }
 function navigation(){
  const tg=window.Telegram?.WebApp,bb=tg?.BackButton;
@@ -65,6 +65,7 @@ function mode(next){
   $('#readout').hidden=$('#score').hidden=menu;
   $('#calls').hidden=!ice;$('#ride').hidden=!ride;
   $('#pause').hidden=menu;
+  $('#objection').hidden=next!=='ride';
   if(!menu)score()
  }
  $('#shade').hidden=!modal();
@@ -77,6 +78,7 @@ function mode(next){
  }else if(ride){
   headline(next==='mount'&&!g.elapsed?'Удержи клиента '+g.secs+' сек.':'Клиент '+g.answers+'  /  '+moods[g.answers-1],next==='mount'?(g.elapsed?'Вернись в седло':g.shield?'Есть страховка!':'Назначь встречу!'):'Держись!');
   $('#guide').textContent=next==='mount'?'Веди бегунок пальцем':g.shield?'В зелёной зоне · Страховка':'Держись в зелёной зоне';
+  if(next==='ride')showObjection();
   gauge()
  }else if(next==='win'||next==='fall'){
   headline(next==='win'?'«Хорошо, до встречи!»':'«Я вам перезвоню…»',next==='win'?'Встреча назначена!':'Клиент сорвался')
@@ -99,7 +101,7 @@ function pause(){
 }
 function resume(){
  if(state!=='pause')return;
- if(oldState==='dial'&&!g.hold&&g.queue[0].at-g.clock<.45){
+ if(oldState==='dial'&&!g.hold&&!g.relax&&g.queue[0].at-g.clock<.45){
   for(const note of g.queue)note.at+=.75
  }
  wake();mode(oldState==='ride'?'mount':oldState)
@@ -119,31 +121,36 @@ const bonusOrder=Object.keys(rewards);
 function nextSet(){
  if(g.round===10){mode('end');return}
  g.round++;g.fx=0;g.shield=false;g.combo=0;g.index=0;
- g.queue=[];g.clock=0;g.last=-1;g.hold=true;g.bonusWait=false;
+ g.relax=0;g.trackHit=-1;g.queue=[];g.clock=0;g.last=-1;g.hold=true;g.bonusWait=false;
  g.firstCoffee=g.round===1&&g.day===1;
  g.action='idle';g.effect=0;g.caption=g.round===1?'Начни обзвон':'Ещё 30 звонков';
  g.speed=136+Math.min(50,(g.round-1)*5+(g.day-1)*3);
  g.window=32/g.speed;
- g.queue.push({at:0,kind:'call'});
+ g.queue.push({at:0,kind:'call',lane:g.round===1?1:sample([0,1,2])});
  fillQueue();
  mode('dial')
+}
+function nextLane(prev){
+ return (prev+sample([1,2]))%3
 }
 function fillQueue(){
  while(g.queue.length<6){
   const n=++g.index,first=g.round===1&&n<=3;
   const gaps=g.round<=2?[1,1,.75]:g.round<=5?[1,.75,.75,.5]:[.5,.5,.75,1];
-  const delay=first?1:sample(gaps);
+  const prev=g.queue.at(-1);
+  const delay=first||['boss','reel'].includes(prev.kind)?1:sample(gaps);
   const bonus=n%4===2;
   const kind=bonus?bonusOrder[(2*(g.round-1)+Math.floor(n/4))%4]:'call';
-  g.queue.push({kind,at:g.queue.at(-1).at+delay})
+  const lane=first&&n<3?[1,0,2][n]:nextLane(prev.lane);
+  g.queue.push({kind,lane,at:prev.at+delay})
  }
 }
 function drawCall(){
  const ok=state==='hello',rest=state==='miss';
- const label=rest?'Сил нет':ok?'Дозвонился!':g.bonusWait?'Лови бонус':g.combo>1?'Серия '+g.combo:'Холодные звонки';
+ const label=g.relax?'Перерыв':rest?'Сил нет':ok?'Дозвонился!':g.bonusWait?'Лови бонус':g.combo>1?'Серия '+g.combo:'Холодные звонки';
  headline(label,g.caption);
- $('#hint').textContent=rest?'Тапни, чтобы выпить кофе':ok?'Готовься к родео':g.bonusWait?'Тапни, чтобы выпить кофе':g.hold?'Тапни по экрану':'Жми, когда значок в круге';
- $('#talk').setAttribute('aria-label',$('#hint').textContent);
+ $('#hint').textContent=g.relax?'Отдых · '+Math.ceil(g.relax)+' сек.':rest||g.bonusWait?'Нажми на кофе':ok?'Готовься к родео':g.hold?'Нажми на трубку в круге':'Жми, когда значок в круге';
+ for(const track of tracks)track.setAttribute('aria-disabled',String(!!g.relax||ok));
  $('#energy').value=g.energy;
  $('#energy').style.setProperty('--fill',g.energy<=25?'#ff5368':g.energy<=50?'#ffcf33':'#46ffcf');
  $('#pct').textContent=g.energy+'%';
@@ -162,21 +169,27 @@ function paceNotes(){
  const shift=round(t*2)*.5-t;
  for(const note of g.queue)note.at+=shift
 }
-function tapBeat(){
+function tapBeat(lane){
+ if(!Number.isInteger(lane)||lane<0||lane>2||g.relax)return;
  if(state==='miss'){
-  g.energy=55;g.caption='Кофе +55';g.action='coffee';g.effect=.85;
+  if(lane!==1)return;
+  g.trackHit=lane;g.energy=55;g.caption='Кофе +55';g.action='coffee';g.effect=.85;
   const wait=g.clock+1-g.queue[0].at;
   for(const note of g.queue)note.at+=wait;
   g.last=g.clock;g.hold=false;paceNotes();mode('dial');pulse('bonus');fx(510,950,.15);return
  }
  if(state!=='dial')return;
+ const note=g.queue[0],distance=abs(note.at-g.clock);
+ if(g.hold&&lane!==note.lane){pulse('select');return}
  const gap=g.clock-g.last;
  g.last=g.clock;
  if(gap<.24)return;
- const note=g.queue[0],distance=abs(note.at-g.clock);
- if(distance>g.window){
+ g.trackHit=lane;
+ if(distance>g.window||note.lane!==lane){
+  const wrong=distance<=g.window;
+  if(wrong){g.queue.shift();fillQueue()}
   g.misses++;g.combo=0;g.energy=Math.max(0,g.energy-6);
-  g.action='bad';g.caption='Мимо!';g.effect=.38;
+  g.action='bad';g.caption=wrong?'Не та дорожка!':'Мимо!';g.effect=.38;
   pulse('hurt');fx(220,120,.1,.036,'triangle');
   if(!g.energy)restBreak();else drawCall();
   return
@@ -199,12 +212,26 @@ function tapBeat(){
  }else{
   const [name,value]=rewards[note.kind],gain=Math.min(100-g.energy,value);
   g.energy+=gain;g.bonuses++;g.caption=name+' +'+gain;
+  if(note.kind==='reel'||note.kind==='boss'){
+   g.relax=2;g.effect=2
+  }
   pulse('bonus');fx(580,1260,.17,.052,'sine');fx(820,1400,.14,.03,'triangle',.1)
  }
  if(!g.energy)restBreak();else drawCall()
 }
 function advanceDial(dt){
  if(g.hold)return;
+ if(g.relax>0){
+  const previous=Math.ceil(g.relax);
+  const remaining=Math.max(0,dt-g.relax);
+  g.relax=Math.max(0,g.relax-dt);
+  if(g.relax<1e-8){
+   g.relax=0;g.caption='За работу!';g.action='idle';g.effect=0;
+   drawCall();pulse('select')
+  }else if(previous!==Math.ceil(g.relax))drawCall();
+  if(!remaining)return;
+  dt=remaining
+ }
  g.clock+=dt;
  const note=g.queue[0],late=g.clock-note.at;
  if(g.firstCoffee&&note.kind==='coffee'&&late>=0){
@@ -213,6 +240,7 @@ function advanceDial(dt){
  }
  if(late>g.window){
   g.queue.shift();fillQueue();g.combo=0;g.misses++;
+  g.trackHit=note.lane;
   const phone=note.kind==='call';
   g.energy=Math.max(0,g.energy-(phone?10:0));
   g.action='bad';g.effect=.36;g.caption=phone?'Пропустил!':'Бонус уплыл';
@@ -223,11 +251,21 @@ function advanceDial(dt){
 function release(id){
  if(steering===id)steering=null
 }
-main.addEventListener('pointerdown',e=>{
- if(e.button!==0||!e.isPrimary||!['dial','miss'].includes(state)||e.target.closest('header,#shade'))return;
- tapBeat()
+const tracks=[...document.querySelectorAll('.track')];
+tracks.forEach((button,lane)=>{
+ button.onpointerdown=e=>{
+  if(e.button===0&&e.isPrimary&&['dial','miss'].includes(state))tapBeat(lane)
+ };
+ button.onclick=e=>{if(e.detail===0&&e.isTrusted)tapBeat(lane)}
 });
-$('#talk').onclick=e=>{if(e.detail===0&&e.isTrusted)tapBeat()};
+// A new line of dialogue stays through subsequent kicks.
+function showObjection(){
+ if(!g.quote||(g.elapsed>=g.quoteUntil&&g.secs-g.elapsed>=2.4)){
+  g.quote=sample(strikes.filter(line=>line!==g.quote));
+  g.quoteUntil=g.elapsed+2.4
+ }
+ if($('#objection').textContent!==g.quote)$('#objection').textContent=g.quote
+}
 // Each move begins exactly where the previous one ended. Short feints can
 // reverse mid-stride; full traversals get more time than a small sidestep.
 function move(){
@@ -250,9 +288,9 @@ function move(){
  g.duration=g.delay+(hard?.62+Math.random()*.17:trick?.72+Math.random()*.29:.90+Math.random()*.55)/g.rate;
  g.kick=hard?1:trick?.74:.43;
  if(hard||trick){
-  $('#line').textContent=sample(strikes);
   pulse(hard?'break':'land');fx(hard?185:135,65,.14,.05,'triangle')
- }else $('#line').textContent=g.life<.45?'Держись!':'Не слетай!'
+ }
+ if(!first)showObjection()
 }
 function buck(dt){
  g.beat+=dt;
@@ -269,7 +307,7 @@ function buck(dt){
  g.windup=t===0?g.beat/g.delay:Math.max(0,1-7*t);
 }
 function enterArena(){
- g.elapsed=0;g.pos=g.target=.5;g.life=1;g.fx=0;
+ g.quote='';g.quoteUntil=0;g.elapsed=0;g.pos=g.target=.5;g.life=1;g.fx=0;
  const n=g.answers-1+Math.min(3,g.day-1)*.55;
  g.secs=8+Math.min(5,Math.floor(n/2));
  g.span=.338-Math.min(.132,n*.015);
@@ -311,7 +349,8 @@ function play(dt){
   if(abs(g.pos-g.center)>.045){g.staticFor=0;g.center=g.pos}
   else g.staticFor+=dt;
   const outside=abs(g.pos-g.target)>g.span*.5||g.staticFor>1.55;
-  if(g.staticFor>1.55)$('#line').textContent='Двигайся!';
+  if(g.staticFor>1.55)$('#guide').textContent='Двигай бегунок!';
+  else if($('#guide').textContent==='Двигай бегунок!')$('#guide').textContent='Держись в зелёной зоне';
   g.grace=Math.max(0,g.grace-dt);
   if(outside&&g.shield&&g.life<.52){
    g.grace=.75;g.shield=false;g.life=.82;
@@ -355,8 +394,11 @@ main.addEventListener('pointermove',e=>{if(steering===e.pointerId)steer(e.client
 for(const e of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(e,ev=>release(ev.pointerId));
 window.addEventListener('keydown',e=>{
  if(e.code==='Escape'&&!e.repeat)back();
- if(['dial','miss'].includes(state)&&['Space','Enter'].includes(e.code)&&!e.target.closest('header')){
-  e.preventDefault();if(!e.repeat)tapBeat()
+ if(['dial','miss'].includes(state)&&!e.target.closest('header')){
+  const index=['Digit1','Digit2','Digit3'].indexOf(e.code);
+  const focus=tracks.indexOf(e.target);
+  const lane=index>=0?index:['Space','Enter'].includes(e.code)?(focus<0?1:focus):-1;
+  if(lane>=0){e.preventDefault();if(!e.repeat)tapBeat(lane)}
  }
  if(['ArrowRight','ArrowLeft'].includes(e.code)&&['mount','ride'].includes(state)){
   e.preventDefault();if(state==='mount')grab('keyboard');keys.add(e.code)
@@ -384,6 +426,11 @@ window.addEventListener('resize',size);window.visualViewport?.addEventListener('
 const restored=restore();
 if(restored){
  g=restored.g;
+ // Assign lanes to calls from an interrupted single-track shift.
+ if(g.relax===undefined){
+  g.relax=0;g.trackHit=-1;
+  g.queue.forEach((note,i)=>note.lane=i?nextLane(g.queue[i-1].lane):1)
+ }
  mode(restored.mode);
  if(state!=='end')pause()
 }else mode('menu');
