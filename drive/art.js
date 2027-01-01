@@ -4,12 +4,14 @@ const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t,mod=(a
 const {sin,cos,PI,abs,min,max,floor}=Math;
 const art={},tau=PI*2;
 let W,H,V,S,menuTop,topInset,baseInset,portrait,clock=0,mode='menu',g;
-const textures=['day','car','night','dash'];
-for(const name of textures){
+function texture(name){
+ if(art[name]&&!art[name].failed)return;
  const im=art[name]=new Image();
- im.decoding='async'; im.src=name+'.webp'; im.onload=()=>{if(W&&mode!=='run')paint()};
+ im.decoding='async'; im.onload=()=>{if(W&&mode!=='run'&&art[name]===im)paint()};
+ im.onerror=()=>{im.failed=true};im.src=name+'.webp';
 }
-const loaded=im=>im.complete&&im.naturalWidth;
+texture('car');texture('dash');
+const loaded=im=>im&&im.complete&&im.naturalWidth;
 function resize(){
  const w=main.clientWidth,h=main.clientHeight,scale=min(2,1440/w,980/h,Math.sqrt(1000000/(w*h)));
  W=canvas.width=Math.ceil(w*scale);H=canvas.height=Math.ceil(h*scale);S=W/w;V=min(H,W*.68);portrait=W<H*1.2;
@@ -103,7 +105,8 @@ function mirror(n){
  const x=W/2-w/2,y=topInset+(portrait?57*S:0);
  ctx.save();ctx.beginPath();ctx.roundRect(x,y,w,h,h*.23);ctx.clip();
  rect(x,y,w,h,'#09051c');let f=y+.53*h;
- if(loaded(art.night))ctx.drawImage(art.night,x,y,w,.82*h);
+ const id=routes[n.route].id,sky=art[id==='bay'?'night':id];
+ if(loaded(sky))ctx.drawImage(sky,x,y,w,.76*h);
  rect(x,f,w,.47*h,'#2c2844');
  for(let i=-1;i<=1;i++)line('#b9add3',w*.006,x+w*.5,f,x+w*(.5+i*.48),y+h);
  for(let i=1;i<=8;i++){
@@ -131,7 +134,8 @@ function roadCamera(n,menu){
  const height=cab?(portrait?1.66:1.26):back*(foot-horizon)/focal;
  const cameraLane=n.x*(cab?1:.6);
  const laneMetres=3.55;
- const yaw=heading(d+(cab?6:9)),unit=focal*laneMetres;
+ const curve=routes[n.route].curve;
+ const yaw=heading(d+(cab?6:9))*curve,unit=focal*laneMetres;
  const turn=(heading(d+28)-heading(d))/.3;
  // Integrate the road in camera space. Centre and tangent at the player
  // are the origin, irrespective of how much time passed between frames.
@@ -139,7 +143,7 @@ function roadCamera(n,menu){
  let x=-cameraLane*laneMetres,z=back;
  const step=2,far=186;
  for(let s=0;s<=far;s+=step){
-  const a=heading(d+s+step*.5)-yaw;
+  const a=heading(d+s+step*.5)*curve-yaw;
   path.push({x,z});
   x+=step*sin(a);z+=step*cos(a)
  }
@@ -153,25 +157,13 @@ function roadCamera(n,menu){
  return {project,far,horizon,cx,yaw,turn,back}
 }
 function drawRoad(n,menu=false){
- const cab=n.part===1,daylight=menu?0:n.free?(1-cos(n.age*.066))*.5:n.level%3===2?1:n.level%3===0?clamp(.42+(n.age-13)*.067,.42,1):clamp((n.age-16)/5.5);
+ const cab=n.part===1,r=routes[n.route],id=r.id;
  const d=n.dist,boost=n.turbo>0,lean=n.target-n.x;
  const {project,far,horizon,cx,yaw,turn,back}=roadCamera(n,menu);
  const land=horizon-1;
- const sky=daylight>=.999?art.night:art.day;
- const skyW=max(W*1.34,horizon*3.1),skyH=max(land*1.2,skyW*.32);
- const sx=(W-skyW)*.5+clamp((menu&&!portrait?.091:portrait?.08:0)*W-yaw*V*.47,-(skyW-W)*.49,(skyW-W)*.49);
- const sy=land-skyH*.834;
- rect(0,0,W,H,grad(0,H,'#28115c','#f35c74'));
- if(loaded(sky))ctx.drawImage(sky,sx,sy,skyW,skyH);
- if(daylight>0&&daylight<.999&&loaded(art.night)){ctx.globalAlpha=daylight;ctx.drawImage(art.night,sx,sy,skyW,skyH);ctx.globalAlpha=1}
- const night=daylight>.55;
- const road=grad(land,H,night?'#32335a':'#975370',night?'#100e24':'#241735');
- const shoulder=grad(land,H,night?'#19234342':'#5b345e33','#1c1236');
- if(loaded(sky)){
-  const water=daylight>=.5&&loaded(art.night)?art.night:art.day;
-  ctx.drawImage(water,0,623,water.width,125,sx,land,skyW,H-land)
- }
- rect(0,land,W,H-land,shoulder);
+ const daylight=landscape(n,r,land,yaw,menu);
+ const night=daylight>.55||id==='city'||id==='vegas'||id==='moscow';
+ const road=grad(land,H,id==='bay'&&night?'#32335a':r.road[0],id==='bay'&&night?'#100e24':r.road[1]);
  const near=1.6-back,stations=[near],items=[];
  for(let z=near;z<far;){z=min(far,z+max(.65,min(3,(back+z)*.11)));stations.push(z)}
  // A single projection for the surface, markings, guardrails and all objects.
@@ -189,11 +181,22 @@ function drawRoad(n,menu=false){
   const a=project(z,l-w),b=project(z,l+w),c=project(end,l+w),e=project(end,l-w);
   poly(col,a.x,a.y,b.x,b.y,c.x,c.y,e.x,e.y)
  }
+ if(id==='rain'){
+  strip(-3.2,5.6,'#446738');strip(-2.2,3.8,'#647935');strip(-2,2.4,'#a4ad4b')
+ }else if(id==='amalfi'){
+  strip(1.7,3.8,'#7d7954');strip(1.8,3.3,'#486137')
+ }else if(id==='bay')strip(1.8,3.65,'#391635');
  strip(-1.9,1.9,road);
  for(const side of [-1,1]){
-  strip(side*1.52,side*1.548,'#ffd3a4');strip(side*1.59,side*1.615,'#fa9852');
-  strip(side*1.71,side*1.9,'#261932');
+  strip(side*1.52,side*1.548,r.edge);strip(side*1.59,side*1.615,id==='bay'?'#fa9852':r.edge);
+  strip(side*1.71,side*1.9,id==='amalfi'?'#ba9477':id==='rain'?'#375541':id==='moscow'?'#90a4bf':'#261932');
   strip(side*1.4,side*1.46,night?'#79aaff17':'#fd83761c');
+  if(id==='rain'||id==='moscow'||id==='city'){
+   for(let j=0;j<3;j++){
+    const l=side*(.21+j*.53);
+    strip(l-.084,l+.084,id==='rain'?'#15274227':'#01062b33')
+   }
+  }
   for(let z=near+mod(-d-near,9)-9;z<far;z+=9){
    if(z+4>near)paintLine(max(z,near),min(z+4,far),side*.5,.02,'#ffecd8da')
   }
@@ -209,12 +212,16 @@ function drawRoad(n,menu=false){
  for(let i=0;i<85;i++){
   const l=(i*17%61)/61*3-1.5,z=mod(i*31.12-d,74);
   const a=project(z,l),b=project(z+.65,l);
-  line(night?'#acc6ff26':'#ffae9e31',max(.5,a.w*.008),a.x,a.y,b.x,b.y)
+  if(id==='rain'){
+   const k=a.w*(.03+.09*mod(i*.143,1));
+   line(i%3?'#d1fcff69':'#ffe6a290',max(.8,a.w*.009),a.x-k,a.y,a.x+k,a.y)
+  }else line(night?'#acc6ff26':'#ffae9e31',max(.5,a.w*.008),a.x,a.y,b.x,b.y)
  }
  for(const s of [-1,1]){
-  strip(s*1.79,s*1.79,'#150f2d',.181,.123);
-  strip(s*1.79,s*1.79,night?'#eb8b96':'#ffc08b',.184,.17);
-  strip(s*1.79,s*1.79,'#22132f',.09,.055)
+  const rail=id==='amalfi'?'#e1c4a3':id==='rain'?'#594233':'#150f2d';
+  strip(s*1.79,s*1.79,rail,.181,id==='amalfi'?.014:.123);
+  strip(s*1.79,s*1.79,id==='moscow'?'#c5d3ff':id==='city'&&s<0?r.light:r.edge,.184,.17);
+  strip(s*1.79,s*1.79,id==='vegas'?'#fff793':rail,.09,.055)
  }
  for(let i=Math.ceil((d+near)/5);i*5-d<far;i++){
   const z=i*5-d;
@@ -228,20 +235,7 @@ function drawRoad(n,menu=false){
  items.sort((a,b)=>b.z-a.z);
  for(const o of items){
   if(o.s){
-   const {x,y,w:k,s,i}=o;
-   if(s>0){
-    const l=project(o.z,2.1);
-    ctx.drawImage(beach,l.x-k*.34,l.y-k*.41,k*1.18,k*.45)
-   }
-   if(i%20===10&&s===1&&!menu){
-    ctx.drawImage(boards[mod(floor(i/20)+n.level-1,boards.length)],x-k*.085,y-k*.71,k*2.04,k*.71)
-   }else if(mod(i+(s>0?2:0),6)===0){
-    const j=palms[mod(floor(i/6),3)],h=k*(i%4?2.54:2.08);ctx.drawImage(j,x-h*.375+s*k*.04,y-h,h*.75,h)
-   }else if(i%4===0){
-    lamp(x,y,k*1.75,-s);
-    ctx.globalAlpha=night?.48:.23;glow(x-s*k*.51,y+k*.19,k*.24,k*.85,'#ff9354');ctx.globalAlpha=1
-   }
-   rect(x-k*.025,y-k*.2,k*.05,k*.2,'#180f30');rect(x-k*.024,y-k*.195,k*.048,k*.035,night?'#ff6349':'#ffe19d');
+   wayside(o,r,n,project,menu,night)
   }else{
    const {x,y,w}=project(o.z,o.l);
    if(o.k==='car'&&o.l===n.target&&o.z>2&&o.z<n.speed*1.3&&!n.free){
@@ -256,6 +250,7 @@ function drawRoad(n,menu=false){
    }
   }
  }
+ if(id==='moscow')snow();
  if(!cab){
   const base=project(0,n.x);
   const w=base.w*(menu?.78:.72),x=base.x,y=base.y+sin(d*.63)*V*.0013;
@@ -273,7 +268,7 @@ function drawRoad(n,menu=false){
    ctx.globalAlpha=shine*.24;glow(x+w*.23,y-w*.47,w*.63,w*.15,'#ffb887');ctx.globalAlpha=1
   }
  }else{
-  if(n.level%2===0||n.rival===2)rain();
+  if(id==='city'&&n.level%2===0)rain();
   const dh=H*.27,dw=max(W*1.06,dh*5);
   // Visible bonnet in front of the windshield fixes the eye to the chassis.
   const edge=H-dh;

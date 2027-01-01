@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#110c26">
 <title>Я уже не работаю · Боженька Аркада</title>
-<meta name="description" content="Тёплый вечер, любимая музыка и налоговая в зеркале. Сбеги от работы в ночном городе.">
+<meta name="description" content="Тёплый вечер, любимая музыка и налоговая в зеркале. Выбери маршрут и сбеги от работы.">
 <link rel="icon" href="../pad.png">
-<link rel="preload" href="day.webp" as="image">
+
 <link rel="preload" href="car.webp" as="image">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
@@ -17,7 +17,7 @@
 <path id="x" d="M5 5l14 14m0-14L5 19"/>
 </defs></svg>
 <main data-mode="menu">
-<canvas id="world" aria-label="Город и дорога"></canvas>
+<canvas id="world" aria-label="Гоночная трасса"></canvas>
 <div id="shade"></div>
 <div id="safe">
 <div id="top">
@@ -33,6 +33,11 @@
 <section id="title">
 <div class="eyebrow" id="record">ПЯТНИЦА · 19:42</div>
 <h1>Я УЖЕ<span>НЕ РАБОТАЮ</span></h1>
+<div id="route" role="group" aria-label="Маршрут">
+<button id="prevRoute" aria-label="Предыдущий маршрут"><svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button>
+<span id="routeName" aria-live="polite"></span>
+<button id="nextRoute" aria-label="Следующий маршрут"><svg viewBox="0 0 24 24"><use href="#arrow" transform="translate(24 0) scale(-1 1)"/></svg></button>
+</div>
 <div id="launch">
 <button class="primary" id="start">Уйти в закат<svg viewBox="0 0 24 24"><use href="#arrow" transform="translate(24 0) scale(-1 1)"/></svg></button>
 <button id="free">Просто ехать</button>
@@ -58,8 +63,10 @@
 </section>
 </div>
 </main>
-<script src="art.js?v=2"></script>
-<script src="radio.js?v=2"></script>
-<script src="game.js?v=2"></script>
+<script src="routes.js?v=3"></script>
+<script src="art.js?v=3"></script>
+<script src="landscape.js?v=3"></script>
+<script src="radio.js?v=3"></script>
+<script src="game.js?v=3"></script>
 <script src="../haptics.js"></script>
 </body></html>

@@ -6,14 +6,27 @@ const rivals=[
  ['Конкурент','А мы делаем дешевле','Осторожно, резко тормозит'],
  ['Выездная проверка','Откройте, мы уже в пути','Маневрируй между засадами']
 ];
-const zones=['Лазурная бухта','Деловой центр','Западный порт','Северный мост','Золотая миля'];
-const menuRide={part:0,x:0,target:0,dist:0,turbo:0,objects:[],age:0};
+const startRoute=routeIndex(new URLSearchParams(location.search).get('route'));
+const menuRide={part:0,x:0,target:0,dist:0,turbo:0,objects:[],age:0,
+ route:startRoute>=0?startRoute:max(0,routeIndex(read('route')))};
+function selectRoute(index,persist=true){
+ const route=mod(index,routes.length);
+ menuRide.route=route;
+ const {name,id}=routes[route];
+ $('#routeName').textContent=name;
+ $('#start').firstChild.textContent=route===0?'Уйти в закат':'Начать заезд';
+ if(persist)save('route',id);
+ prepareRoad(route);
+ if(W&&mode==='menu'){menuTop=$('#title').getBoundingClientRect().top*S;paint()}
+}
+$('#nextRoute').onclick=()=>selectRoute(menuRide.route+1);
+$('#prevRoute').onclick=()=>selectRoute(menuRide.route-1);
 const finishTime=50.4; // Two chase phrases after the sunset intro.
 const notice=$('#notice'),turbo=$('#turbo'),bestKey='high';
 let best=+read(bestKey)||0,backBtn,deadline=0,frame=0,last=0;
 function track(kind,extra={}){
  // Local sandbox events, with no identity, messages or URL.
- const detail={kind,level:g?.level,part:g?.part,score:floor(g?.score||0),hp:g?.hp,t:floor(g?.age||0),...extra};
+ const detail={kind,route:routes[g?.route??menuRide.route].id,level:g?.level,part:g?.part,score:floor(g?.score||0),hp:g?.hp,t:floor(g?.age||0),...extra};
  window.dispatchEvent(new CustomEvent('arcade:drive',{detail}));
 }
 function say(s,time=2){
@@ -52,12 +65,14 @@ function hud(){
 }
 function begin(free=false,next=false){
  const level=next?g.level+1:1;
- g={level,free,age:0,part:0,hp:3,rival:(level-1)%5,dist:(level-1)*113,x:0,target:0,speed:30,
+ const route=next?following(g):mode==='lost'?g.route:menuRide.route;
+ prepareRoad(route);
+ g={level,route,free,age:0,part:0,hp:3,rival:(level-1)%5,dist:(level-1)*113,x:0,target:0,speed:30,
   objects:[],spawn:.5,rows:0,charge:next?max(25,g.charge):25,guard:false,turbo:0,immune:0,
   score:next?g.score:0,km:next?g.km:0,combo:0,flash:0,warn:null,trap:4.1,wind:0,overtakes:0};
  mode='run';configure();main.classList.remove('warning');
- playRadio(true);cue('select');lastSeek=-1;
- say(free?'Свободная езда · Без погонь':level===1?'Меняй полосу и собирай молнии':zones[g.rival]+' · Заезд '+level,3.2);
+ playRadio(true);cue('select');
+ say(free?routes[route].name+' · Без погонь':level===1?'Меняй полосу и собирай молнии':routes[g.route].name+' · Заезд '+level,3.2);
  track(next?'next':'start',{free});last=0;paint()
 }
 function steer(dir){
@@ -183,28 +198,28 @@ function tick(dt){
 }
 function finish(win,reason){
  const n=g;
- mode=win?'won':'lost';n.flash=n.wind=0;hush();cue(win?'win':'loss');
- if(win){n.score+=n.hp*300+500;if(musicOn){try{song.currentTime=36;song.play()?.catch(()=>{})}catch{}}}
+ mode=win?'won':'lost';n.flash=n.wind=0;endRadio(win);cue(win?'win':'loss');
+ if(win){n.score+=n.hp*300+500;prepareRoad(following(n))}
  const high=floor(n.score)>best;
  if(high){best=floor(n.score);save(bestKey,best)}
  track(mode,{reason,overtakes:n.overtakes});configure();
  $('#chapter').textContent=(high?'Рекорд':'Заезд '+n.level)+' · '+floor(n.score)+' очков';
  $('#heading').textContent=win?'Оторвались!':(n.part?'Вас догнали':'Приехали');
- $('#body').textContent=win?('Близких обгонов — '+n.overtakes+'. Впереди '+zones[(n.rival+1)%5]+'.'):(n.part?rivals[n.rival][0]+' вернул'+['а','','','', 'а'][n.rival]+' тебя на работу.':'Работа подождёт. Попробуем ещё раз?');
+ $('#body').textContent=win?('Близких обгонов — '+n.overtakes+'. Впереди '+routes[following(n)].name+'.'):(n.part?rivals[n.rival][0]+' вернул'+['а','','','', 'а'][n.rival]+' тебя на работу.':'Работа подождёт. Попробуем ещё раз?');
  $('#resume').textContent=win?'Следующий заезд':'Открыть новое ИП';
  $('#home').hidden=$('#share').hidden=false;$('#share').textContent='Поделиться';$('#resume').focus({preventScroll:true})
 }
 function pause(){
  if(mode!=='run')return;
  mode='pause';hush();configure();track('pause');
- $('#chapter').textContent=g.free?'Боженька FM':'Заезд '+g.level+' · '+zones[g.rival];
+ $('#chapter').textContent=g.free?routes[g.route].name:'Заезд '+g.level+' · '+routes[g.route].name;
  $('#heading').textContent='На паузе';
  $('#body').textContent=g.free?'Езжай сколько хочется. Жизни не тратятся.':'Меняй полосу. Молнии заряжают форсаж, щит спасает от удара.';
  $('#resume').textContent='Продолжить';$('#share').hidden=true;$('#home').hidden=false;
  $('#resume').focus({preventScroll:true})
 }
 function home(){
- track('menu');hush();g=null;mode='menu';main.classList.remove('warning');configure();paint()
+ track('menu');hush();selectRoute(g.route);g=null;mode='menu';main.classList.remove('warning');configure();paint()
 }
 function resume(){
  if(mode==='pause'){
@@ -218,7 +233,7 @@ $('#close').onclick=goBack;$('#home').onclick=home;$('#resume').onclick=resume;
 $('#dialog').onclick=e=>{if(e.target===$('#dialog'))goBack()};
 $('#share').onclick=async()=>{
  if(!g)return;
- const url=location.origin+location.pathname,text='Я сбежал с работы и набрал '+floor(g.score)+' очков. Заезд '+g.level+'. Догонишь?';
+ const url=location.origin+location.pathname+'?route='+routes[g.route].id,text='Я сбежал с работы и набрал '+floor(g.score)+' очков. Заезд '+g.level+'. Догонишь?';
  track('invite');
  try{
   if(navigator.share){await navigator.share({text,url});return}
@@ -237,6 +252,9 @@ for(const [id,act] of [['left',()=>steer(-1)],['right',()=>steer(1)],['turbo',bo
 canvas.onpointerdown=e=>{if(mode==='run')steer(e.clientX<innerWidth/2?-1:1)};
 window.addEventListener('keydown',e=>{
  if(e.repeat)return;
+ if(mode==='menu'&&(e.code==='ArrowLeft'||e.code==='ArrowRight')){
+  e.preventDefault();selectRoute(menuRide.route+(e.code==='ArrowLeft'?-1:1));return
+ }
  if(e.key==='Escape'||e.code==='KeyP'){goBack();return}
  if(mode!=='run')return;
  if(e.code==='ArrowLeft'||e.code==='KeyA')steer(-1);
@@ -245,7 +263,7 @@ window.addEventListener('keydown',e=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();hush()}else last=0});
 window.addEventListener('pagehide',()=>{pause();hush()});
-window.addEventListener('blur',pause);
+window.addEventListener('blur',yieldRadio);
 function insets(){
  const tg=window.Telegram?.WebApp;
  for(let name of ['top','bottom','left','right']){
@@ -284,5 +302,5 @@ function loop(t){
  paint()
 }
 window.addEventListener('resize',insets);
-configure();insets();document.fonts.ready.then(insets);bind();setTimeout(bind,900);setTimeout(bind,2800);
+selectRoute(menuRide.route,false);configure();insets();document.fonts.ready.then(insets);bind();setTimeout(bind,900);setTimeout(bind,2800);
 frame=requestAnimationFrame(loop);
