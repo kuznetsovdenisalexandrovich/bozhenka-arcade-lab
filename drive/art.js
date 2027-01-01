@@ -89,6 +89,42 @@ function traffic(x,y,w,type,front=false){
   rect(x-.11*w,y-h*1.06,w*.22,h*.09,flash?'#61e5ff':'#4668ff');glow(x,y-h,w*(flash?.62:.18),w*.28,'#2571ff')
  }
 }
+function barricade(x,y,w,dir){
+ const lit=clock%.6<.33;
+ ctx.save();ctx.translate(x,y);ctx.scale(w*dir,w);
+ rect(-.46,-.04,.92,.07,'#160d24bd');
+ for(const s of [-1,1]){
+  rect(s*.325-.04,-.43,.08,.42,'#321c36');
+  rect(s*.325-.1,-.05,.2,.05,'#160f29');
+  rect(s*.325-.055,-.5,.11,.08,lit?'#fff5b4':'#e66519');
+ }
+ rect(-.46,-.42,.92,.31,'#1c112a');
+ rect(-.44,-.40,.88,.26,'#ffb32f');
+ for(const a of [-.42,-.14,.14]){
+  poly('#25152e',a,-.4,a+.15,-.4,a+.26,-.27,a+.15,-.14,a,-.14,a+.11,-.27)
+ }
+ rect(-.44,-.4,.88,.019,'#fff6bb');
+ ctx.restore();
+ if(lit)for(const s of [-1,1])glow(x+s*w*.325,y-.46*w,w*.21,w*.17,'#ff9927')
+}
+function signal(x,y,w,o){
+ if(o.brake&&o.z<39){
+  rect(x-.22*w,y-.32*w,.44*w,.046*w,'#fff5c1');
+  glow(x,y-.29*w,w*.64,w*.28,'#ff102b');
+  glow(x,y+w*.06,w*.4,w*.21,'#ff133c')
+ }
+ if(o.to==null||o.to===o.l)return;
+ const dir=o.to-o.from,lit=clock%.34<.21;
+ const lamp=x+dir*w*.2;
+ glow(lamp,y-.14*w,w*.42,w*.31,lit?'#ff9b0a':'#e06527');
+ rect(lamp-w*.085,y-.19*w,w*.17,w*.10,lit?'#fff6af':'#ff9220');
+ // Keep the indicator on the vehicle. Only road signs point to the exit.
+ if(lit){
+  const a=clamp(w*.1,3*S,10*S);
+  rect(lamp-a,y-.15*w-a,2*a,2*a,'#ffb11a');
+  rect(lamp-a*.67,y-.15*w-a*.67,1.34*a,1.34*a,'#fff7b2')
+ }
+}
 function token(x,y,w,k){
  const c=k==='pass'?'#65fff8':k==='life'?'#ff5584':'#ffcf51';
  glow(x,y+w*.25,w*.6,w*.2,c);y-=w*(.59+.08*sin(clock*5));glow(x,y,w*1.1,w*1.1,c);
@@ -201,12 +237,22 @@ function drawRoad(n,menu=false){
    if(z+4>near)paintLine(max(z,near),min(z+4,far),side*.5,.02,'#ffecd8da')
   }
  }
- if(!menu&&n.warn!=null){
-  const l=n.warn;
-  strip(l-.447,l+.447,(floor(clock*6)%2)?'#ff364b6b':'#ff364b38');
-  for(let z=mod(-d,10);z<83;z+=10){
-   const {x,y,w}=project(z,l),a=w*.22;
-   poly('#ff815e',x-a,y-a*.26,x,y,x+a,y-a*.26,x+a,y-a*.14,x,y+a*.12,x-a,y-a*.14)
+ if(!menu&&(n.warn!=null||n.check)){
+  for(let l=-1;l<=1;l++){
+   if(n.check?l===n.check.lane:l!==n.warn)continue;
+   strip(l-.447,l+.447,(floor(clock*6)%2)?'#ff364b6b':'#ff364b38');
+   for(let z=mod(-d,10);z<83;z+=10){
+    const {x,y,w}=project(z,l),a=w*.22;
+    poly('#ff815e',x-a,y-a*.26,x,y,x+a,y-a*.26,x+a,y-a*.14,x,y+a*.12,x-a,y-a*.14)
+   }
+  }
+  if(n.check){
+   const lane=n.check.lane;
+   strip(lane-.44,lane+.44,'#1eeab933');
+   for(let z=mod(-d,10)+4;z<76;z+=10){
+    const {x,y,w}=project(z,lane),a=w*.23;
+    poly('#92ffcf',x-a,y+a*.28,x,y,x+a,y+a*.28,x+a,y+a*.08,x,y-a*.20,x-a,y+a*.08)
+   }
   }
  }
  for(let i=0;i<85;i++){
@@ -231,19 +277,23 @@ function drawRoad(n,menu=false){
    items.push({z,w,y,x,s,i})
   }
  }
- for(const o of n.objects)if(o.z>=near)items.push(o);
+ for(const o of n.objects)if(o.z>=near&&o.z<=far)items.push(o);
  items.sort((a,b)=>b.z-a.z);
  for(const o of items){
   if(o.s){
    wayside(o,r,n,project,menu,night)
   }else{
    const {x,y,w}=project(o.z,o.l);
-   if(o.k==='car'&&o.l===n.target&&o.z>2&&o.z<n.speed*1.3&&!n.free){
-    paintLine(max(1,o.z*.42),o.z,o.l,.325,'#ff3d5a48')
+   if(o.k==='car'&&(o.to??o.l)===n.target&&o.z>2&&o.z<n.speed*1.3&&!n.free&&!n.check){
+    paintLine(max(1,o.z*.42),o.z,o.to??o.l,.325,'#ff3d5a48')
    }
    if(o.k==='car'){
     ctx.fillStyle='#0a081a9c';ctx.beginPath();ctx.ellipse(x,y,w*.34,w*.043,0,0,tau);ctx.fill();
-    traffic(x,y,w*.59,o.type)
+    if(o.type===6)barricade(x,y,w*.9,Math.sign(o.gap-o.l));
+    else{
+     traffic(x,y,w*.59,o.type);
+     if(o.brake||o.to!=null)signal(x,y,w,o)
+    }
    }else{
     // Let pickups pass under the bonnet without covering the next bend.
     token(x,y,cab?min(w*.41,V*.195):w*.41,o.k)
