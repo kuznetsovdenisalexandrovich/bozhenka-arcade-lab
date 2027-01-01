@@ -8,8 +8,9 @@ const rivals=[
 ];
 const zones=['Лазурная бухта','Деловой центр','Западный порт','Северный мост','Золотая миля'];
 const menuRide={part:0,x:0,target:0,dist:0,turbo:0,objects:[],age:0};
-const decision=$('#decision'),notice=$('#notice'),turbo=$('#turbo'),bestKey='high';
-let best=+read(bestKey)||0,backBtn,deadline=0,frame=0,last=0,previous=0;
+const finishTime=50.4; // Two chase phrases after the sunset intro.
+const notice=$('#notice'),turbo=$('#turbo'),bestKey='high';
+let best=+read(bestKey)||0,backBtn,deadline=0,frame=0,last=0;
 function track(kind,extra={}){
  // Local sandbox events, with no identity, messages or URL.
  const detail={kind,level:g?.level,part:g?.part,score:floor(g?.score||0),hp:g?.hp,t:floor(g?.age||0),...extra};
@@ -25,7 +26,7 @@ function configure(){
  $('#brand').hidden=$('#title').hidden=!menu;
  $('header').hidden=!(menu||pause);$('#dialog').hidden=menu||run;
  $('#record').textContent=best?'РЕКОРД · '+best:'ПЯТНИЦА · 19:42';
- notice.hidden=decision.hidden=true;
+ notice.hidden=true;
  if(backBtn)try{menu?backBtn.hide():backBtn.show()}catch{}
  if(run)hud();else window.ArcadeHaptics?.stop();
  if(menu&&W)menuTop=$('#title').getBoundingClientRect().top*S;
@@ -47,22 +48,13 @@ function hud(){
   turbo.querySelector('span').textContent=n.charge>=100?'Форсаж':n.turbo>0?'Газ!':n.charge+'%'
  }
  if(clock>deadline)notice.hidden=true;
- decision.hidden=n.part!==2||!n.window;
- const sign=n.steps?.[n.index]?.sign;
- if(!decision.hidden){
-  decision.classList.toggle('miss',n.choice<0);
-  decision.querySelector('span').textContent=n.choice<0?'Занос!':n.choice?'Держи курс':sign===1?'Вправо!':'Влево!';
-  decision.querySelector('i').style.transform='scaleX('+clamp((1-n.progress)/n.length)+')'
- }
- $('#left').classList.toggle('lit',!decision.hidden&&sign<0);
- $('#right').classList.toggle('lit',!decision.hidden&&sign>0)
+
 }
 function begin(free=false,next=false){
  const level=next?g.level+1:1;
  g={level,free,age:0,part:0,hp:3,rival:(level-1)%5,dist:(level-1)*113,x:0,target:0,speed:30,
   objects:[],spawn:.5,rows:0,charge:next?max(25,g.charge):25,guard:false,turbo:0,immune:0,
-  score:next?g.score:0,km:next?g.km:0,combo:0,flash:0,warn:null,trap:4.1,streak:0,
-  wind:0,correct:0,lastDir:0,turns:0};
+  score:next?g.score:0,km:next?g.km:0,combo:0,flash:0,warn:null,trap:4.1,wind:0,overtakes:0};
  mode='run';configure();main.classList.remove('warning');
  playRadio(true);cue('select');lastSeek=-1;
  say(free?'Свободная езда · Без погонь':level===1?'Меняй полосу и собирай молнии':zones[g.rival]+' · Заезд '+level,3.2);
@@ -70,24 +62,13 @@ function begin(free=false,next=false){
 }
 function steer(dir){
  if(mode!=='run')return;
- if(g.part===2){
-  if(g.index>=g.turns||g.choice)return;
-  if(!g.window){say('Дождись подсветки',.52);return}
-  if(g.steps[g.index].sign!==dir){
-   g.choice=-1;redirect(g,dir);hurt('Не тот поворот');return
-  }
-  g.choice=1;g.correct++;
-  const perfect=g.progress>.79;
-  reward(perfect?430:190,perfect?'Идеальный дрифт':'Дрифт',perfect?28:12);
-  cue('land');track('turn',{perfect});return
- }
  const l=clamp(g.target+dir,-1,1);
  if(l!==g.target){g.target=l;cue('select')}
 }
 function boost(){
  if(mode!=='run'||g.turbo>0)return;
  if(g.charge<100){say('Молнии заряжают форсаж',1.22);return}
- g.turbo=2.8;g.charge=0;g.wind=.22;cue('boost');say(g.part===2?'Автопилот на 3 секунды':'Форсаж · Ты неуязвим',1.36);track('boost')
+ g.turbo=2.8;g.charge=0;g.wind=.22;cue('boost');say('Форсаж · Ты неуязвим',1.36);track('boost')
 }
 function reward(value,label,charge){
  const n=g,full=n.charge===100;
@@ -141,6 +122,7 @@ function pass(o){
    if(g.turbo>0)reward(105,'Прорыв',0);
    else hurt(g.free?'Зацепил машину':g.part?'Погоня догоняет':'Задел машину')
   }else if(close<1.17){
+   g.overtakes++;
    const tight=close<.88;g.score+=tight?90:36;g.charge=min(100,g.charge+(tight?14:7));
    if(tight)say('На волоске  +90',.78);
    cue('hit')
@@ -154,22 +136,6 @@ function pass(o){
   cue('bonus')
  }
 }
-function cityTick(dt){
- const n=g;
- n.turnTime+=dt;
- if(n.turnTime>14.4+n.beat*.27){finish(true);return}
- if(n.index>=n.turns)return;
- n.progress=(n.turnTime-n.index*n.beat)/n.beat;
- n.length=max(.48,.72-.022*(n.level-1));
- if(n.progress>=1){
-  if(!n.choice){redirect(n,0);hurt('Пропустил поворот')}
-  if(mode!=='run')return;
-  track('corner',{corner:n.index,choice:n.choice});
-  n.index++;n.choice=0;n.window=false;n.progress=0
- }else if(!n.window&&n.progress>=1-n.length){
-  n.window=true;cue('select');notice.hidden=true;deadline=0
- }
-}
 function tick(dt){
  const n=g;
  n.age+=dt;
@@ -178,48 +144,42 @@ function tick(dt){
  n.speed=(cab?42+diff*1.35:30+diff*.78)*(n.turbo>0?1.38:1);
  n.dist+=dt*n.speed;n.km+=dt*n.speed;n.score+=dt*n.speed*(n.turbo>0?1.6:.82);
  n.x+=clamp(n.target-n.x,-dt*4.9,dt*4.9);
- if(n.part===2)cityTick(dt);
- else{
-  n.spawn-=dt;
-  // Leave the road clear when a tax checkpoint reserves a lane.
-  const holding=cab&&(n.rival===0||n.rival===4)&&n.age<34.3&&(n.warn!=null||n.trap<.46);
-  if(!holding&&n.spawn<=0&&(n.free||n.age<16||cab&&n.age<33.1))spawn();
-  for(const o of n.objects){
-   o.z-=dt*n.speed*(o.brake&&o.z<39?1.48:1);
-   if(!o.passed&&o.z<=0){
-    o.passed=true;pass(o);
-    if(mode!=='run')return
-   }
-  }
-  n.objects=n.objects.filter(o=>o.z>-4&&(o.k==='car'||!o.passed));
-  if(!n.free){
-   if(!n.warned&&n.age>=19.2){
-    n.warned=true;main.classList.add('warning');cue('alarm');say(rivals[n.rival][0]+' · «'+rivals[n.rival][1]+'»',2.4)
-   }
-   if(!cab&&n.age>=21.6){
-    n.part=1;n.wind=.36;n.spawn=.45;n.warn=null;configure();say(rivals[n.rival][2],2.65);track('cockpit')
-   }
-   if(cab&&(n.rival===0||n.rival===4)){
-    n.trap-=dt;
-    if(n.trap<=0&&(n.age<34.3||n.warn!=null)){
-     if(n.warn==null){
-      const threats=n.objects.filter(o=>o.k==='car'&&o.z>0);
-      if(threats.length===0&&n.age<34.3){
-       n.warn=n.target;n.trap=max(1.05,1.68-diff*.05);n.spawn=.1;say('Уходи с красной полосы',1.26);cue('alarm')
-      }else n.trap=.19
-     }else{
-      if(abs(n.x-n.warn)<.56)hurt('Попался в засаду');
-      else reward(155,'Ушёл от проверки',14);
-      n.warn=null;n.trap=n.rival===4?1.8:2.9
-     }
-    }
-   }
-   if(n.age>=36&&mode==='run'){
-    n.part=2;n.wind=.45;n.objects=[];route(n);configure();say('На повороте жми подсвеченную стрелку',2.9);track('downtown')
-   }
+ n.spawn-=dt;
+ // Leave the road clear when a tax checkpoint reserves a lane.
+ const holding=cab&&(n.rival===0||n.rival===4)&&n.age<finishTime-1.7&&(n.warn!=null||n.trap<.46);
+ if(!holding&&n.spawn<=0&&(n.free||n.age<16||cab&&n.age<finishTime-2.85))spawn();
+ for(const o of n.objects){
+  o.z-=dt*n.speed*(o.brake&&o.z<39?1.48:1);
+  if(!o.passed&&o.z<=0){
+   o.passed=true;pass(o);
+   if(mode!=='run')return
   }
  }
- if(mode==='run'&&dt>0&&n.part===2&&n.turbo>0&&!n.choice&&n.window&&n.progress>.92)steer(n.steps[n.index].sign)
+ n.objects=n.objects.filter(o=>o.z>-4&&(o.k==='car'||!o.passed));
+ if(!n.free){
+  if(!n.warned&&n.age>=19.2){
+   n.warned=true;main.classList.add('warning');cue('alarm');say(rivals[n.rival][0]+' · «'+rivals[n.rival][1]+'»',2.4)
+  }
+  if(!cab&&n.age>=21.6){
+   n.part=1;n.wind=.36;n.spawn=.45;n.warn=null;configure();say(rivals[n.rival][2],2.65);track('cockpit')
+  }
+  if(cab&&(n.rival===0||n.rival===4)){
+   n.trap-=dt;
+   if(n.trap<=0&&(n.age<finishTime-1.7||n.warn!=null)){
+    if(n.warn==null){
+     const threats=n.objects.filter(o=>o.k==='car'&&o.z>0);
+     if(threats.length===0&&n.age<finishTime-1.7){
+      n.warn=n.target;n.trap=max(1.05,1.68-diff*.05);n.spawn=.1;say('Уходи с красной полосы',1.26);cue('alarm')
+     }else n.trap=.19
+    }else{
+     if(abs(n.x-n.warn)<.56)hurt('Попался в засаду');
+     else reward(155,'Ушёл от проверки',14);
+     n.warn=null;n.trap=n.rival===4?1.8:2.9
+    }
+   }
+  }
+  if(n.age>=finishTime&&mode==='run')finish(true)
+ }
 }
 function finish(win,reason){
  const n=g;
@@ -227,10 +187,10 @@ function finish(win,reason){
  if(win){n.score+=n.hp*300+500;if(musicOn){try{song.currentTime=36;song.play()?.catch(()=>{})}catch{}}}
  const high=floor(n.score)>best;
  if(high){best=floor(n.score);save(bestKey,best)}
- track(mode,{reason,correct:n.correct});configure();
+ track(mode,{reason,overtakes:n.overtakes});configure();
  $('#chapter').textContent=(high?'Рекорд':'Заезд '+n.level)+' · '+floor(n.score)+' очков';
  $('#heading').textContent=win?'Оторвались!':(n.part?'Вас догнали':'Приехали');
- $('#body').textContent=win?('Повороты '+n.correct+' из '+n.turns+'. Впереди '+zones[(n.rival+1)%5]+'.'):(n.part?rivals[n.rival][0]+' вернул'+['а','','','', 'а'][n.rival]+' тебя на работу.':'Работа подождёт. Попробуем ещё раз?');
+ $('#body').textContent=win?('Близких обгонов — '+n.overtakes+'. Впереди '+zones[(n.rival+1)%5]+'.'):(n.part?rivals[n.rival][0]+' вернул'+['а','','','', 'а'][n.rival]+' тебя на работу.':'Работа подождёт. Попробуем ещё раз?');
  $('#resume').textContent=win?'Следующий заезд':'Открыть новое ИП';
  $('#home').hidden=$('#share').hidden=false;$('#share').textContent='Поделиться';$('#resume').focus({preventScroll:true})
 }
@@ -239,7 +199,7 @@ function pause(){
  mode='pause';hush();configure();track('pause');
  $('#chapter').textContent=g.free?'Боженька FM':'Заезд '+g.level+' · '+zones[g.rival];
  $('#heading').textContent='На паузе';
- $('#body').textContent=g.part===2?'Жми подсвеченную стрелку перед поворотом.':g.free?'Езжай сколько хочется. Жизни не тратятся.':'Меняй полосу. Молнии заряжают форсаж, щит спасает от удара.';
+ $('#body').textContent=g.free?'Езжай сколько хочется. Жизни не тратятся.':'Меняй полосу. Молнии заряжают форсаж, щит спасает от удара.';
  $('#resume').textContent='Продолжить';$('#share').hidden=true;$('#home').hidden=false;
  $('#resume').focus({preventScroll:true})
 }
@@ -308,7 +268,7 @@ function paint(){
  const n=g||menuRide;
  ctx.save();
  if(n.flash>0)ctx.translate(sin(clock*109)*V*n.flash*.032,cos(clock*134)*V*n.flash*.022);
- if(n.part===2)city(n);else drawRoad(n,!g);
+ drawRoad(n,!g);
  ctx.restore();
  if(n.flash>0||n.wind>0){
   ctx.globalAlpha=n.flash>0?n.flash*.9:n.wind*1.45;rect(0,0,W,H,n.flash>0?'#ff205a':'#ffe6d8');ctx.globalAlpha=1

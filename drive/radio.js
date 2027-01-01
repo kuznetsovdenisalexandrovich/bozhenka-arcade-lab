@@ -32,7 +32,6 @@ function cue(k){
  if(k==='alarm'){noise(480,830,.43,.075);noise(850,396,.5,.055,'sine',.36)}
  if(k==='boost'||k==='win')noise(74,325,.95,.1,'triangle');
  if(k==='bonus'||k==='shield')noise(640,1290,.24,.065);
- if(k==='land')noise(560,125,.31,.025,'sawtooth')
 }
 function soundUI(){
  for(let [key,on,label] of [['music',musicOn,'музыку'],['mute',effects,'эффекты']]){
