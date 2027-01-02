@@ -82,8 +82,11 @@
  let pads={top:0,bottom:0,left:0,right:0},wide=0,tall=0;
  function resize(){
   const portrait=mobile()&&!g;
+  if(stage.classList.contains('turn')!==(mobile()&&!!g))release();
   stage.classList.toggle('turn',mobile()&&!!g);
+  const oldWidth=wide,oldHeight=tall;
   wide=stage.clientWidth;tall=stage.clientHeight;
+  if(wide!==oldWidth||tall!==oldHeight)release();
   const h=g?Math.round(Office.clamp(196+Math.max(0,tall-452)*.11,188,270)):216;
   scene.height=h;scene.width=Math.round(h*(portrait?1.84:wide/tall));
   const inset=side=>{
@@ -113,8 +116,8 @@
   text('phase',(g.step+1)+'/'+g.tasks.length);
   text('goal',g.action?({printer:'Печатаем…',boss:'Директор подписывает…',lift:'В лифте…',home:'Отправляем…'})[a.key]||'Согласуем…':a.desc);
   const use=g.hidden?'Выйти':close?a.verb:Office.shelter(g)?'Спрятаться':'Карта';
-  textLabel('use',g.action?'Жди…':use);
-  $('use').classList.toggle('hot',use!=='Карта');
+  textLabel('use',g.action||g.lock?'Жди…':use);
+  $('use').classList.toggle('hot',!g.lock&&!g.action&&use!=='Карта');
   $('call').classList.toggle('wait',g.cool>0);
   textLabel('call',g.phone>0?'Алло!':g.cool>0?Math.ceil(g.cool)+' с':'Звонок');
   $('call').style.setProperty('--value',(1-g.cool/10).toFixed(2));
@@ -214,43 +217,80 @@
   return stage.classList.contains('turn')?{x:e.clientY-rect.top,y:rect.right-e.clientX}:{x:e.clientX-rect.left,y:e.clientY-rect.top}
  }
  let joy=null,sprint=null;
- function release(){
-  joy=sprint=null;input.run=false;input.x=input.y=0;keys.clear();
-  $('knob').style.transform='none';$('run').classList.remove('down')
+ const stick=$('stick'),run=$('run'),knob=$('knob');
+ function letGo(el,id){
+  if(id==null)return;
+  try{if(el.hasPointerCapture(id))el.releasePointerCapture(id)}catch{}
  }
+ function stopStick(){
+  const id=joy?.id;joy=null;input.x=input.y=0;knob.style.transform='none';letGo(stick,id)
+ }
+ function stopRun(){
+  const id=sprint;sprint=null;input.run=false;run.classList.remove('down');letGo(run,id)
+ }
+ function release(){stopStick();stopRun();keys.clear()}
  function steer(e){
-  if(e.pointerId!==joy)return;
-  const r=$('stick').getBoundingClientRect(),v=inputPos(e,r),x=v.x-r.width/2,y=v.y-r.height/2;
-  const d=Math.hypot(x,y),f=d>4?Math.min(.27*r.width,d)/d:0;
-  input.x=f?x/d:0;input.y=f?y/d:0;
-  if(f){grace=false;g.mapTime=0}
-  $('knob').style.transform='translate('+x*f+'px,'+y*f+'px)'
+  if(!joy||e.pointerId!==joy.id||mode!=='play')return;
+  if(e.type==='pointermove'&&e.pointerType==='mouse'&&!(e.buttons&1)){stopStick();return}
+  const v=inputPos(e,joy.rect),x=v.x-joy.x,y=v.y-joy.y,d=Math.hypot(x,y);
+  const reach=joy.radius;
+  // A sliding neutral point keeps a small reversal responsive after a long drag.
+  if(d>reach){joy.x=v.x-x*reach/d;joy.y=v.y-y*reach/d}
+  if(d<(input.x||input.y?4:7)){
+   input.x=input.y=0;knob.style.transform='none';return
+  }
+  let u=x/d,vv=y/d;
+  if(Math.abs(u)<.20){u=0;vv=Math.sign(vv)}
+  if(Math.abs(vv)<.20){vv=0;u=Math.sign(u)}
+  input.x=u;input.y=vv;
+  const r=Math.min(d,reach);
+  knob.style.transform='translate('+u*r+'px,'+vv*r+'px)';
+  grace=false;g.mapTime=0;Office.cancelPath(g)
  }
- function hold(el,id,down,releaseHold){
+ function hold(el,begin){
   el.addEventListener('pointerdown',e=>{
-   if(mode!=='play'||e.button!==0||!down(e))return;
+   if(mode!=='play'||e.button!==0||!begin(e))return;
    e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch{}
   });
-  for(const name of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(name,releaseHold)
+  el.addEventListener('lostpointercapture',e=>{if(e.target===el)lift(e)})
  }
- hold($('stick'),'stick',e=>{if(joy!==null)return;joy=e.pointerId;steer(e);return true},e=>{
-  if(e.pointerId!==joy)return;joy=null;input.x=input.y=0;$('knob').style.transform='none'
+ function lift(e){
+  if(e.pointerId===joy?.id)stopStick();
+  if(e.pointerId===sprint)stopRun()
+ }
+ hold(stick,e=>{
+  if(joy)return;
+  const rect=stick.getBoundingClientRect();
+  joy={id:e.pointerId,x:rect.width/2,y:rect.height/2,rect,radius:Office.clamp(.235*rect.width,18,26)};
+  steer(e);return true
  });
- $('stick').addEventListener('pointermove',steer);
- hold($('run'),'run',e=>{
-  if(sprint!==null)return;sprint=e.pointerId;input.run=true;$('run').classList.add('down');return true
- },e=>{if(sprint===e.pointerId){sprint=null;input.run=false;$('run').classList.remove('down')}});
+ hold(run,e=>{
+  if(sprint!==null)return;sprint=e.pointerId;input.run=true;run.classList.add('down');return true
+ });
+ // Capture phase also handles WebViews that reject element pointer capture.
+ window.addEventListener('pointermove',steer,true);
+ for(const key of ['pointerup','pointercancel'])window.addEventListener(key,lift,true);
  function act(){
   if(mode!=='play'||g.lock||g.action)return;
   if(Office.near(g)||Office.shelter(g)||g.hidden){grace=false;g.mapTime=0;Office.use(g)}
   else{g.mapTime=g.mapTime?0:3;fx('click')}
+  hud()
  }
  function call(){
-  if(mode==='play'){grace=false;Office.phone(g)}
+  if(mode==='play'&&!g.lock&&!g.action){grace=false;Office.phone(g);hud()}
  }
- $('use').onclick=act;$('call').onclick=call;
+ function immediate(id,fn){
+  const button=$(id);
+  button.addEventListener('pointerdown',e=>{
+   if(e.button!==0||mode!=='play')return;
+   e.preventDefault();fn()
+  });
+  // Keyboard, assistive tools and clients without Pointer Events.
+  button.onclick=e=>{if(!window.PointerEvent||!e.detail)fn()}
+ }
+ immediate('use',act);immediate('call',call);
  scene.addEventListener('pointerdown',e=>{
-  if(mode!=='play'||!camera||g.action)return;
+  if(mode!=='play'||!camera||g.action||joy||g.lock)return;
   const {x,y}=inputPos(e),cx=x*scene.width/wide,cy=y*scene.height/tall;
   if(g.mapTime>0){g.mapTime=0;return}
   grace=false;

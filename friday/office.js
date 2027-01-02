@@ -164,7 +164,10 @@ const Office=(()=>{
   if(g.auto&&g.walkGoal==='task')g.route=g.trail.slice()
  }
  function near(g,t=target(g)){
-  return dist(t.at,g.p)<(t.key==='boss'?1.5:1.04)&&sight(g.map,g.p,t.at)
+  const range=dist(t.at,g.p);
+  if(t.key!=='boss')return range<1.04&&sight(g.map,g.p,t.at);
+  if(range>=2.5||!sight(g.map,g.p,t.at))return false;
+  return range<1.5||g.t<(g.signUntil||0)
  }
  function shelter(g){return g.map.hide.find(z=>dist(z,g.p)<.97&&sight(g.map,g.p,z))}
  function tell(g,txt,type='info',duration=1.65){g.toast={txt,type,left:duration}}
@@ -199,7 +202,7 @@ const Office=(()=>{
   g.phone=3.5;g.cool=10;g.follow=0;event(g,'phone');tell(g,'«Да, я на созвоне!»','good')
  }
  function finish(g){
-  const k=g.action.key;g.action=null;event(g,'stamp');
+  const k=g.action.key;g.action=null;g.signUntil=0;event(g,'stamp');
   if(k==='lift'){
    g.floor=1-g.floor;g.map=g.worlds[g.floor];
    Object.assign(g.p,g.map.stations.lift);
@@ -307,6 +310,9 @@ const Office=(()=>{
   if(g.navClock<=0)guide(g);
   p.moving=g.running=false;g.alert=0;
   if(g.lock>0)return;
+  // Include the first frame of a crossing, even if a sprint starts at its edge.
+  const chasing=!g.hidden&&!g.action&&g.tasks[g.step]==='boss'&&(!g.two||g.floor===1);
+  if(chasing&&dist(p,m.boss)<1.5&&sight(m,p,m.boss))g.signUntil=g.t-dt+.20;
   flee(g,dt);
   if(g.action){
    if((g.action.time-=dt)<=0){finish(g);return}
@@ -329,6 +335,8 @@ const Office=(()=>{
    if(!g.stamina)g.exhausted=true;
    for(let i=m.items.length-1;i>=0;i--)if(dist(m.items[i],p)<.68)collect(g,m.items.splice(i,1)[0])
   }
+  // Only extend a real encounter briefly, on the same floor and in sight.
+  if(chasing&&dist(p,m.boss)<1.5&&sight(m,p,m.boss))g.signUntil=g.t+.20;
   m.wet=m.wet.filter(o=>(o.life-=dt)>0);
   if(m.wet.some(o=>dist(o,p)<.59))g.slow=.75;
   for(const a of m.crowd)patrol(g,a,dt);
